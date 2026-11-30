@@ -73,6 +73,7 @@ struct LibrarySearchResultsView: View {
                     ContentUnavailableView("No Results for “\(query)”", systemImage: "magnifyingglass",
                                            description: Text("Check the spelling or try a new search."))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityAddTraits(.updatesFrequently)
                 } else {
                     Text("\(results.count) \(results.count == 1 ? "track" : "tracks")")
                         .font(.system(size: 11.5, weight: .semibold))

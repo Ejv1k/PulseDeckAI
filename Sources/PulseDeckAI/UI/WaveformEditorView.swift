@@ -911,7 +911,7 @@ public struct WaveformEditorView: View {
                 ProgressView()
                     .scaleEffect(0.6)
                     .frame(width: 10, height: 10)
-                Text("Persisting to cache...")
+                Text("Saving…")
                     .font(.system(size: 8.5, weight: .medium, design: .monospaced))
                     .foregroundColor(DJTheme.deckA)
             }
@@ -957,7 +957,7 @@ public struct WaveformEditorView: View {
                     ProgressView()
                         .scaleEffect(0.6)
                         .frame(width: 10, height: 10)
-                    Text("Persisting to cache...")
+                    Text("Saving…")
                         .font(.system(size: 9, weight: .medium, design: .monospaced))
                         .foregroundColor(DJTheme.deckA)
                 }

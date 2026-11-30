@@ -112,9 +112,11 @@ public struct OutputRoutingView: View {
     ) -> some View {
         HStack(spacing: 6) {
             // Red while nothing is there to play through; the title keeps the role colour.
+            let connected = !appState.availableOutputDevices.isEmpty && (selectedUID != nil || isFallback)
             Circle()
-                .fill(selectedUID == nil || appState.availableOutputDevices.isEmpty ? DJTheme.statusError : color)
+                .fill(connected ? color : DJTheme.statusError)
                 .frame(width: 7, height: 7)
+                .accessibilityLabel(connected ? "Connected" : "Not connected")
 
             Text(title)
                 .font(.system(size: 10.5, weight: .bold))

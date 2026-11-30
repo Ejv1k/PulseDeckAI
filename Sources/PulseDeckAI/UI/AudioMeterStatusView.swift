@@ -39,7 +39,7 @@ public struct AudioMeterStatusView: View {
     /// An icon instead of a word: the outputs are named right beside it, and a word wraps at 1024 pt.
     private func meter(_ title: String, symbol: String, snapshot: AudioMeterSnapshot?, color: Color) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).foregroundColor(DJTheme.textMuted).accessibilityLabel(title)
+            Image(systemName: symbol).foregroundColor(DJTheme.textMuted)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Rectangle().fill(DJTheme.border)
@@ -51,5 +51,9 @@ public struct AudioMeterStatusView: View {
             .frame(width: 80, height: 6)
             .clipShape(Capsule())
         }
+        .help(title)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue((snapshot?.peak ?? 0) > 0.001 ? "\(Int((snapshot?.peak ?? 0) * 100)) percent" : "Silent")
     }
 }

@@ -57,7 +57,7 @@ public struct WaveformEditorView: View {
                 return "Local audio analysis in progress. Waveform will appear upon completion."
             case .complete:
                 return "Analysis complete. Waveform is preparing to render."
-            case .failed(let reason):
+            case .failed:
                 return "The audio couldn't be read. Try again, or check that the file plays in Music."
             }
         }
@@ -99,6 +99,7 @@ public struct WaveformEditorView: View {
                 .buttonStyle(StudioPressableStyle())
                 .disabled(onRetryAnalysis == nil)
                 .help(reason) // The system's own wording stays reachable without alarming the room.
+                .accessibilityHint(reason)
             }
         }
     }

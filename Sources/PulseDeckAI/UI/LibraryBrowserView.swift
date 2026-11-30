@@ -381,7 +381,7 @@ public struct LibraryBrowserView: View {
                                             }
 
                                             // Compatibility Badges against Reference Deck
-                                            if let comp {
+                                            if let comp, comp.key != .unknown || comp.tempo != .unknown {
                                                 HStack(spacing: 4) {
                                                     // Harmonic Key Badge; "unknown" next to the track's own key only confuses.
                                                     if comp.key != .unknown {

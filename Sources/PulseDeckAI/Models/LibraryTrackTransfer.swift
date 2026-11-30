@@ -51,10 +51,11 @@ enum LibraryTrackSource {
         let canonicalRoot = root.standardizedFileURL.resolvingSymlinksInPath()
         let file = canonicalRoot.appendingPathComponent(relativePath).standardizedFileURL
         let resolved = file.resolvingSymlinksInPath()
-        guard resolved.path.hasPrefix(canonicalRoot.path + "/"), resolved == file else {
-            throw Failure("The track redirects outside its library identity. Select the original library file.")
+        // A link may point to another file of this library (the scanner lists it), never outside it.
+        guard resolved.path.hasPrefix(canonicalRoot.path + "/") else {
+            throw Failure("This track links to a file outside the library. Move the file into the library folder.")
         }
-        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isReadableKey])
+        let values = try resolved.resourceValues(forKeys: [.isRegularFileKey, .isReadableKey])
         guard values.isRegularFile == true, values.isReadable == true else {
             throw Failure("The audio file is missing, unreadable or not a regular file.")
         }
@@ -69,7 +70,8 @@ enum LibraryTrackSource {
 
     static func identity(at url: URL) throws -> Identity {
         // Unlike cached URL resource values, this obtains a fresh filesystem stat.
-        let values = try FileManager.default.attributesOfItem(atPath: url.path)
+        // Follow a library link to the audio it plays; the link itself has its own size and inode.
+        let values = try FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)
         guard let size = values[.size] as? NSNumber, size.int64Value >= 0,
               let date = values[.modificationDate] as? Date,
               let device = values[.systemNumber] as? NSNumber,

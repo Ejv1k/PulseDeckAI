@@ -381,31 +381,7 @@ public struct LibraryBrowserView: View {
                                             }
 
                                             // Compatibility Badges against Reference Deck
-                                            if let comp, comp.key != .unknown || comp.tempo != .unknown {
-                                                HStack(spacing: 4) {
-                                                    // Harmonic Key Badge; "unknown" next to the track's own key only confuses.
-                                                    if comp.key != .unknown {
-                                                    Text(comp.key.badgeLabel)
-                                                        .font(.system(size: 8.5, weight: .bold))
-                                                        .padding(.horizontal, 5)
-                                                        .padding(.vertical, 2)
-                                                        .background(comp.key.isHarmonic ? DJTheme.master.opacity(0.2) : (comp.key == .unknown ? DJTheme.cardHeader : DJTheme.statusError.opacity(0.2)))
-                                                        .foregroundColor(comp.key.isHarmonic ? DJTheme.master : (comp.key == .unknown ? DJTheme.textMuted : DJTheme.statusError))
-                                                        .cornerRadius(DJTheme.chipRadius)
-                                                    }
-
-                                                    // Tempo Badge
-                                                    if comp.tempo != .unknown {
-                                                    Text(comp.tempoBadgeLabel)
-                                                        .font(.system(size: 8.5, weight: .bold))
-                                                        .padding(.horizontal, 5)
-                                                        .padding(.vertical, 2)
-                                                        .background(comp.tempo.isCompatible ? DJTheme.deckA.opacity(0.2) : (comp.tempo == .unknown ? DJTheme.cardHeader : DJTheme.statusWarning.opacity(0.2)))
-                                                        .foregroundColor(comp.tempo.isCompatible ? DJTheme.deckA : (comp.tempo == .unknown ? DJTheme.textMuted : DJTheme.statusWarning))
-                                                        .cornerRadius(DJTheme.chipRadius)
-                                                    }
-                                                }
-                                            }
+                                            if let comp { CompatibilityBadges(comp: comp) }
                                         }
 
                                         UpNextToggleButton(appState: appState, relativePath: relPath)
@@ -1066,5 +1042,32 @@ private struct PlayedLabel: View {
         Text("Played")
             .font(.system(size: 9.5, weight: .medium))
             .foregroundColor(DJTheme.textMuted)
+    }
+}
+
+/// Key and tempo fit against the reference deck. Its own view so the crate list body type-checks on CI.
+private struct CompatibilityBadges: View {
+    let comp: TrackCompatibility
+
+    var body: some View {
+        // "unknown" next to the track's own BPM and key only confuses, so those chips are left out.
+        HStack(spacing: 4) {
+            if comp.key != .unknown {
+                chip(comp.key.badgeLabel, colour: comp.key.isHarmonic ? DJTheme.master : DJTheme.statusError)
+            }
+            if comp.tempo != .unknown {
+                chip(comp.tempoBadgeLabel, colour: comp.tempo.isCompatible ? DJTheme.deckA : DJTheme.statusWarning)
+            }
+        }
+    }
+
+    private func chip(_ text: String, colour: Color) -> some View {
+        Text(text)
+            .font(.system(size: 8.5, weight: .bold))
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(colour.opacity(0.2))
+            .foregroundColor(colour)
+            .cornerRadius(DJTheme.chipRadius)
     }
 }

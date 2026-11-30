@@ -275,7 +275,7 @@ public struct DeckStudioView: View {
                 .buttonStyle(StudioPressableStyle())
                 .accessibilityIdentifier("deckCueButton-\(deck.rawValue)")
                 .accessibilityLabel("Cue \(title)")
-                .help("Toggle Pre-Fader Listen (PFL) in headphones")
+                .help("Listen in headphones before the audience hears it")
             }
         }
         .padding(10)
@@ -310,7 +310,7 @@ public struct DeckStudioView: View {
                     .font(.system(size: 9.5, weight: .medium))
                     .monospacedDigit()
                     .foregroundColor(DJTheme.textSecondary)
-                    .help("Auto Gain levels every track to about -14 LUFS without clipping")
+                    .help("Keeps every song at a steady volume")
                     .accessibilityIdentifier("deckAutoGain-\(deck.rawValue)")
             }
         }
@@ -327,7 +327,7 @@ public struct DeckStudioView: View {
             }
             .toggleStyle(.switch)
             .controlSize(.mini)
-            .help("Level every track to the same loudness (EBU R128), so no song is suddenly louder or quieter")
+            .help("Keeps every song at a steady volume")
             .accessibilityIdentifier("autoGainToggle")
 
             Text("Crossfader")
@@ -386,7 +386,7 @@ public struct DeckStudioView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(StudioPressableStyle())
-            .help("Ducks Master music (-16.5 dB attenuation + vocal pocket EQ); microphone is external (Hotkey: T)")
+            .help("Lowers the music so you can speak over it. Shortcut: T")
         }
         .padding(8)
         .background(DJTheme.cardBackground)

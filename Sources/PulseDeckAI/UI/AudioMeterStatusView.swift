@@ -24,8 +24,8 @@ public struct AudioMeterStatusView: View {
                 let master = meters.master
                 let cue = meters.cue
                 HStack(spacing: 16) {
-                    meter("MASTER", snapshot: master, color: DJTheme.master)
-                    meter("CUE", snapshot: cue, color: DJTheme.cue)
+                    meter("SPEAKERS", snapshot: master, color: DJTheme.master)
+                    meter("HEADPHONES", snapshot: cue, color: DJTheme.cue)
                 }
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .padding(.horizontal, 10)

@@ -111,8 +111,9 @@ public struct OutputRoutingView: View {
         error: String?
     ) -> some View {
         HStack(spacing: 6) {
+            // Red while nothing is there to play through; the title keeps the role colour.
             Circle()
-                .fill(color)
+                .fill(selectedUID == nil || appState.availableOutputDevices.isEmpty ? DJTheme.statusError : color)
                 .frame(width: 7, height: 7)
 
             Text(title)
@@ -129,7 +130,7 @@ public struct OutputRoutingView: View {
                 }
             )) {
                 if appState.availableOutputDevices.isEmpty {
-                    Text("No speakers connected").tag("")
+                    Text(role == .master ? "No speakers connected" : "No headphones connected").tag("")
                 } else {
                     ForEach(appState.availableOutputDevices) { device in
                         Text(device.name)

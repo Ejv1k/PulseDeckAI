@@ -9,7 +9,9 @@ public struct WaveformEditorView: View {
     @ObservedObject public var model: WaveformEditorModel
     var selectedTrackPath: String?
     var analysisStatus: LibraryTrackAnalysisStatus?
+    var onRetryAnalysis: (() -> Void)?
     @FocusState private var isWaveformFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
     @State private var hoveredCue: CueType? = nil
     @State private var dragInitialHandle: (cue: CueType, x: CGFloat)? = nil
     @State private var isDetailedEditorExpanded: Bool = false
@@ -19,16 +21,19 @@ public struct WaveformEditorView: View {
         self.model = model
         self.selectedTrackPath = nil
         self.analysisStatus = nil
+        self.onRetryAnalysis = nil
     }
 
     init(
         model: WaveformEditorModel,
         selectedTrackPath: String? = nil,
-        analysisStatus: LibraryTrackAnalysisStatus? = nil
+        analysisStatus: LibraryTrackAnalysisStatus? = nil,
+        onRetryAnalysis: (() -> Void)? = nil
     ) {
         self.model = model
         self.selectedTrackPath = selectedTrackPath
         self.analysisStatus = analysisStatus
+        self.onRetryAnalysis = onRetryAnalysis
     }
 
     private func pendingStatusText(for path: String) -> String {
@@ -38,8 +43,8 @@ public struct WaveformEditorView: View {
                 return "Analysis in progress…"
             case .complete:
                 return "Analysis ready · Loading waveform…"
-            case .failed(let reason):
-                return "Analysis failed: \(reason)"
+            case .failed:
+                return "Couldn't analyze this track"
             }
         }
         return "Not analyzed yet"
@@ -53,7 +58,7 @@ public struct WaveformEditorView: View {
             case .complete:
                 return "Analysis complete. Waveform is preparing to render."
             case .failed(let reason):
-                return "Analysis failed: \(reason). Use Analyze in the track list to retry."
+                return "The audio couldn't be read. Try again, or check that the file plays in Music."
             }
         }
         return "Analyze this track in the list below to see its waveform, beat grid and cues."
@@ -78,14 +83,22 @@ public struct WaveformEditorView: View {
                         .font(.system(size: 9.5, weight: .semibold))
                 }
                 .foregroundColor(DJTheme.master)
-            case .failed:
-                HStack(spacing: 4) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 9))
-                    Text("Retry in Crate")
-                        .font(.system(size: 9.5, weight: .semibold))
+            case .failed(let reason):
+                Button(action: { onRetryAnalysis?() }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 9))
+                        Text("Try Again")
+                            .font(.system(size: 9.5, weight: .semibold))
+                    }
+                    .foregroundColor(DJTheme.statusWarning)
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: DJTheme.minTouchTarget)
+                    .contentShape(Rectangle())
                 }
-                .foregroundColor(DJTheme.statusWarning)
+                .buttonStyle(StudioPressableStyle())
+                .disabled(onRetryAnalysis == nil)
+                .help(reason) // The system's own wording stays reachable without alarming the room.
             }
         }
     }
@@ -97,8 +110,8 @@ public struct WaveformEditorView: View {
                 return "Analyzing… waveform and cues appear automatically"
             case .complete:
                 return "Loading waveform and cue points…"
-            case .failed(let reason):
-                return "Analysis failed: \(reason)"
+            case .failed:
+                return "Cue points appear after analysis"
             }
         }
         return "Cue points appear after analysis"
@@ -115,7 +128,8 @@ public struct WaveformEditorView: View {
             } else {
             // Main Waveform Canvas & Cue Handles
             waveformContainer
-                .environment(\.colorScheme, .dark) // The canvas is always dark, so its text uses the dark palette.
+                // A drawn waveform is always dark, so its text uses the dark palette; the empty state follows the app.
+                .environment(\.colorScheme, model.currentTrack != nil ? .dark : colorScheme)
                 .frame(height: isDetailedEditorExpanded ? 160 : 64)
 
             if isDetailedEditorExpanded {
@@ -333,7 +347,7 @@ public struct WaveformEditorView: View {
             ZStack(alignment: .leading) {
                 // Background & Grid Lines
                 Rectangle()
-                    .fill(Color(red: 0.05, green: 0.06, blue: 0.08))
+                    .fill(model.currentTrack != nil ? Color(red: 0.05, green: 0.06, blue: 0.08) : DJTheme.cardHeader)
 
                 if let track = model.currentTrack {
                     // Multiband waveform; it redraws when the model changes, not on a timer. If live playback is ever written to playheadPosition, move the playhead marker into its own view first.

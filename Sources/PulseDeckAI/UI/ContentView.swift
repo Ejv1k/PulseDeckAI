@@ -24,7 +24,8 @@ public struct ContentView: View {
                 WaveformEditorView(
                     model: appState.waveformEditorModel,
                     selectedTrackPath: appState.selectedTrackPath,
-                    analysisStatus: appState.selectedTrackPath.flatMap { appState.analysisStatus(for: $0) }
+                    analysisStatus: appState.selectedTrackPath.flatMap { appState.analysisStatus(for: $0) },
+                    onRetryAnalysis: { if let path = appState.selectedTrackPath { _ = appState.analyzeTrack(relativePath: path) } }
                 )
 
                 // DJ Crates Sidebar & Track Browser

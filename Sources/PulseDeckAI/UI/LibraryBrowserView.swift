@@ -383,7 +383,8 @@ public struct LibraryBrowserView: View {
                                             // Compatibility Badges against Reference Deck
                                             if let comp {
                                                 HStack(spacing: 4) {
-                                                    // Harmonic Key Badge
+                                                    // Harmonic Key Badge; "unknown" next to the track's own key only confuses.
+                                                    if comp.key != .unknown {
                                                     Text(comp.key.badgeLabel)
                                                         .font(.system(size: 8.5, weight: .bold))
                                                         .padding(.horizontal, 5)
@@ -391,8 +392,10 @@ public struct LibraryBrowserView: View {
                                                         .background(comp.key.isHarmonic ? DJTheme.master.opacity(0.2) : (comp.key == .unknown ? DJTheme.cardHeader : DJTheme.statusError.opacity(0.2)))
                                                         .foregroundColor(comp.key.isHarmonic ? DJTheme.master : (comp.key == .unknown ? DJTheme.textMuted : DJTheme.statusError))
                                                         .cornerRadius(DJTheme.chipRadius)
+                                                    }
 
                                                     // Tempo Badge
+                                                    if comp.tempo != .unknown {
                                                     Text(comp.tempoBadgeLabel)
                                                         .font(.system(size: 8.5, weight: .bold))
                                                         .padding(.horizontal, 5)
@@ -400,6 +403,7 @@ public struct LibraryBrowserView: View {
                                                         .background(comp.tempo.isCompatible ? DJTheme.deckA.opacity(0.2) : (comp.tempo == .unknown ? DJTheme.cardHeader : DJTheme.statusWarning.opacity(0.2)))
                                                         .foregroundColor(comp.tempo.isCompatible ? DJTheme.deckA : (comp.tempo == .unknown ? DJTheme.textMuted : DJTheme.statusWarning))
                                                         .cornerRadius(DJTheme.chipRadius)
+                                                    }
                                                 }
                                             }
                                         }

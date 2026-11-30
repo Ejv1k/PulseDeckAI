@@ -24,7 +24,10 @@ public struct NativeRhythmTrackAnalyzer: Sendable {
         guard fileURL.path.hasPrefix(rootPath) else {
             throw NativeRhythmAnalysisError.trackOutsideLibrary
         }
-        let relativePath = String(fileURL.path.dropFirst(rootPath.count))
+        // A library link is cached under its own name; the audio is read from its target.
+        let linkURL = url.standardizedFileURL.deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent(url.lastPathComponent)
+        let relativePath = linkURL.path.hasPrefix(rootPath) ? String(linkURL.path.dropFirst(rootPath.count)) : ""
         guard !relativePath.isEmpty, !relativePath.split(separator: "/").contains("..") else {
             throw NativeRhythmAnalysisError.trackOutsideLibrary
         }

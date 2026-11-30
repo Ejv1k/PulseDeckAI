@@ -122,7 +122,7 @@ public struct SlaneyMelSpectrogram: Sendable {
                 return nil
             }
             do {
-                guard try file.readChunk(into: inBuffer, frameCount: readCapacity), inBuffer.frameLength > 0 else {
+                guard try file.readChunk(into: inBuffer, frameCount: readCapacity) else {
                     outStatus.pointee = .endOfStream
                     return nil
                 }

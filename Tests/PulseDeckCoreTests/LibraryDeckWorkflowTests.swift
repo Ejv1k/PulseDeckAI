@@ -503,6 +503,8 @@ final class LibraryDeckWorkflowTests: XCTestCase {
         await f.app.waitForPendingDeckLoad(deck: .deckA)
         XCTAssertEqual(f.app.deckATrack?.relativePath, linked, "The scanner lists linked tracks, so Load must accept them")
         XCTAssertNil(f.app.deckLoadMessage(for: .deckA))
+        let entry = try LocalTrackAnalyzer().analyze(url: LibraryTrackSource.url(relativePath: linked, root: f.root), libraryRoot: f.root)
+        XCTAssertEqual(entry.relativePath, linked, "Analysis is cached under the link the crate shows")
 
         let outside = FileManager.default.temporaryDirectory.appendingPathComponent("LibraryWorkflow-outside-" + UUID().uuidString + ".wav")
         try FileManager.default.copyItem(at: f.root.appendingPathComponent(f.path), to: outside)

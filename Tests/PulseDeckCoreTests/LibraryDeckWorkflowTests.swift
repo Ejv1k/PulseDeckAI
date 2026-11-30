@@ -495,6 +495,25 @@ final class LibraryDeckWorkflowTests: XCTestCase {
         XCTAssertEqual(f.app.deckATrack?.relativePath, second)
     }
 
+    func testSymlinkedTrackInsideTheLibraryLoadsAndOneOutsideIsRefused() async throws {
+        let f = try Fixture(); defer { f.cleanup() }
+        let linked = "00_Private/linked.wav"
+        try FileManager.default.createSymbolicLink(at: f.root.appendingPathComponent(linked), withDestinationURL: f.root.appendingPathComponent(f.path))
+        XCTAssertTrue(f.app.startTrackLoad(relativePath: linked, deck: .deckA))
+        await f.app.waitForPendingDeckLoad(deck: .deckA)
+        XCTAssertEqual(f.app.deckATrack?.relativePath, linked, "The scanner lists linked tracks, so Load must accept them")
+        XCTAssertNil(f.app.deckLoadMessage(for: .deckA))
+        let entry = try LocalTrackAnalyzer().analyze(url: LibraryTrackSource.url(relativePath: linked, root: f.root), libraryRoot: f.root)
+        XCTAssertEqual(entry.relativePath, linked, "Analysis is cached under the link the crate shows")
+
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent("LibraryWorkflow-outside-" + UUID().uuidString + ".wav")
+        try FileManager.default.copyItem(at: f.root.appendingPathComponent(f.path), to: outside)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let escaping = "00_Private/escaping.wav"
+        try FileManager.default.createSymbolicLink(at: f.root.appendingPathComponent(escaping), withDestinationURL: outside)
+        XCTAssertThrowsError(try LibraryTrackSource.url(relativePath: escaping, root: f.root))
+    }
+
     func testProgrammaticLoadPreservesKeyboardFocusWhileDropFocusesItsTarget() async throws {
         let f = try Fixture(); defer { f.cleanup() }
         f.app.focusMasterDeck(.deckA)

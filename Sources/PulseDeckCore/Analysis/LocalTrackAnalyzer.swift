@@ -37,7 +37,10 @@ public struct LocalTrackAnalyzer: Sendable {
         let fileURL = url.standardizedFileURL.resolvingSymlinksInPath()
         let rootPath = root.path.hasSuffix("/") ? root.path : root.path + "/"
         guard fileURL.path.hasPrefix(rootPath) else { throw LocalAnalysisError.trackOutsideLibrary }
-        let relativePath = String(fileURL.path.dropFirst(rootPath.count))
+        // A library link is cached under its own name; the audio is read from its target.
+        let linkURL = url.standardizedFileURL.deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent(url.lastPathComponent)
+        let relativePath = linkURL.path.hasPrefix(rootPath) ? String(linkURL.path.dropFirst(rootPath.count)) : ""
         guard !relativePath.isEmpty, !relativePath.split(separator: "/").contains("..") else {
             throw LocalAnalysisError.trackOutsideLibrary
         }
@@ -79,7 +82,7 @@ public struct LocalTrackAnalyzer: Sendable {
 
         while frameOffset < frameCount {
             let requested = AVAudioFrameCount(min(Int64(chunkFrames), frameCount - frameOffset))
-            do { try file.read(into: buffer, frameCount: requested) }
+            do { guard try file.readChunk(into: buffer, frameCount: requested) else { break } }
             catch { throw LocalAnalysisError.unreadableAudio(error.localizedDescription) }
             let count = Int(buffer.frameLength)
             guard count > 0, let channelsData = buffer.floatChannelData else { throw LocalAnalysisError.invalidAudioFormat }

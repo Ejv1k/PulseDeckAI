@@ -24,8 +24,8 @@ public struct AudioMeterStatusView: View {
                 let master = meters.master
                 let cue = meters.cue
                 HStack(spacing: 16) {
-                    meter("MASTER", snapshot: master, color: DJTheme.master)
-                    meter("CUE", snapshot: cue, color: DJTheme.cue)
+                    meter("Speakers", symbol: "hifispeaker.fill", snapshot: master, color: DJTheme.master)
+                    meter("Headphones", symbol: "headphones", snapshot: cue, color: DJTheme.cue)
                 }
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .padding(.horizontal, 10)
@@ -36,9 +36,10 @@ public struct AudioMeterStatusView: View {
         .task { await meters.observe() }
     }
 
-    private func meter(_ title: String, snapshot: AudioMeterSnapshot?, color: Color) -> some View {
+    /// An icon instead of a word: the outputs are named right beside it, and a word wraps at 1024 pt.
+    private func meter(_ title: String, symbol: String, snapshot: AudioMeterSnapshot?, color: Color) -> some View {
         HStack(spacing: 6) {
-            Text(title).foregroundColor(DJTheme.textMuted)
+            Image(systemName: symbol).foregroundColor(DJTheme.textMuted)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Rectangle().fill(DJTheme.border)
@@ -50,5 +51,9 @@ public struct AudioMeterStatusView: View {
             .frame(width: 80, height: 6)
             .clipShape(Capsule())
         }
+        .help(title)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue((snapshot?.peak ?? 0) > 0.001 ? "\(Int((snapshot?.peak ?? 0) * 100)) percent" : "Silent")
     }
 }

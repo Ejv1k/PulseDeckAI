@@ -123,15 +123,14 @@ public struct StatusHeaderView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(StudioPressableStyle())
-                .keyboardShortcut("o", modifiers: .command)
                 .disabled(!appState.canOpenLibrary)
-                .help(appState.libraryLocationUnavailableReason ?? "Choose library root folder containing crates (⌘O)")
+                .help(appState.libraryLocationUnavailableReason ?? "Choose library root folder containing crates")
                 .accessibilityLabel("Open Library")
 
                 Button(action: rescanLibrary) {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.clockwise")
-                        Text(appState.isScanning ? "Scanning…" : "Rescan (⌘R)")
+                        Text(appState.isScanning ? "Scanning…" : "Rescan")
                     }
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundColor(appState.isScanning ? DJTheme.deckA : DJTheme.textSecondary)
@@ -146,12 +145,11 @@ public struct StatusHeaderView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(StudioPressableStyle())
-                .keyboardShortcut("r", modifiers: .command)
                 .disabled(appState.isScanning)
                 .opacity(appState.isScanning ? 0.7 : 1.0)
                 .accessibilityLabel("Rescan Library")
                 .accessibilityHint("Scans library directory for new audio tracks and crates")
-                .help("Rescan library directory (⌘R)")
+                .help("Rescan the library for new tracks")
             }
         }
         .padding(.horizontal, 10)

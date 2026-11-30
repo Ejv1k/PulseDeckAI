@@ -597,7 +597,7 @@ public final class WaveformEditorModel: ObservableObject {
         if local?.failureMessage != nil {
             self.statusMessage = "Unsaved changes"
         } else if local?.hasPendingEdits == true {
-            self.statusMessage = "Loaded \(entry.relativePath) (Persisting...)"
+            self.statusMessage = "Loaded \(entry.relativePath) (Saving…)"
         } else {
             self.statusMessage = "Loaded \(entry.relativePath) (\(entry.tempoLabel), Key: \(entry.musicalKey))"
         }
@@ -627,7 +627,7 @@ public final class WaveformEditorModel: ObservableObject {
         if local?.failureMessage != nil {
             self.statusMessage = "Unsaved changes"
         } else if local?.hasPendingEdits == true {
-            self.statusMessage = "Loaded \(entry.relativePath) (Persisting...)"
+            self.statusMessage = "Loaded \(entry.relativePath) (Saving…)"
         } else {
             self.statusMessage = "Loaded \(entry.relativePath) (\(entry.tempoLabel), Key: \(entry.musicalKey))"
         }
@@ -863,7 +863,7 @@ public final class WaveformEditorModel: ObservableObject {
         track.manualOverrides = overrides
 
         self.currentTrack = track
-        self.statusMessage = "\(reason) (Persisting...)"
+        self.statusMessage = "\(reason) (Saving…)"
 
         persistCurrentTrackToCache(intent: .cue(cue, acceptedPreviousValues: acceptedPreviousValues))
     }

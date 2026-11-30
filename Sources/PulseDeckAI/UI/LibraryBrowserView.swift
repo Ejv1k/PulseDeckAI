@@ -164,7 +164,7 @@ public struct LibraryBrowserView: View {
 
                         // Compatibility Reference Deck Selector
                         HStack(spacing: 6) {
-                            Text("Ref:")
+                            Text("Match:")
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundColor(DJTheme.textSecondary)
 
@@ -633,7 +633,7 @@ public struct LibraryBrowserView: View {
                     }
                     .buttonStyle(StudioPressableStyle())
                     .disabled(!appState.previewHasUsableBeatGrid)
-                    .help("Step backward 4 beats / 1 bar (Shift+Left)")
+                    .help("Back 4 beats")
 
                     Button(action: {
                         appState.stepPreview(beats: -1.0)
@@ -654,7 +654,7 @@ public struct LibraryBrowserView: View {
                     }
                     .buttonStyle(StudioPressableStyle())
                     .disabled(!appState.previewHasUsableBeatGrid)
-                    .help("Step backward 1 beat (Left)")
+                    .help("Back 1 beat")
 
                     Button(action: {
                         appState.stepPreview(beats: 1.0)
@@ -675,7 +675,7 @@ public struct LibraryBrowserView: View {
                     }
                     .buttonStyle(StudioPressableStyle())
                     .disabled(!appState.previewHasUsableBeatGrid)
-                    .help("Step forward 1 beat (Right)")
+                    .help("Forward 1 beat")
 
                     Button(action: {
                         appState.stepPreview(beats: 4.0)
@@ -696,7 +696,7 @@ public struct LibraryBrowserView: View {
                     }
                     .buttonStyle(StudioPressableStyle())
                     .disabled(!appState.previewHasUsableBeatGrid)
-                    .help("Step forward 4 beats / 1 bar (Shift+Right)")
+                    .help("Forward 4 beats")
                 }
             }
         }

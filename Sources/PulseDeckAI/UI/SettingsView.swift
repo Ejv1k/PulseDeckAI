@@ -28,21 +28,21 @@ private struct GeneralSettings: View {
             }
 
             LabeledContent("Music library") {
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text(appState.resolvedLibraryRootURL?.path(percentEncoded: false) ?? "Not chosen")
-                        .font(.callout)
+                HStack(spacing: 8) {
+                    Text(appState.resolvedLibraryRootURL?.lastPathComponent ?? "Not chosen")
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(1)
                         .truncationMode(.middle)
-                        .textSelection(.enabled)
+                        .help(appState.resolvedLibraryRootURL?.path(percentEncoded: false) ?? "")
                     Button("Choose…") { appState.openLibrary() }
                         .disabled(!appState.canOpenLibrary)
                 }
             }
-            Toggle("Auto Gain", isOn: $appState.isAutoGainEnabled)
-            Text("Levels every track to about -14 LUFS so no song is suddenly louder or quieter.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Section {
+                Toggle("Auto Gain", isOn: $appState.isAutoGainEnabled)
+            } footer: {
+                Text("Keeps every song at a steady volume.")
+            }
         }
         .formStyle(.grouped)
     }

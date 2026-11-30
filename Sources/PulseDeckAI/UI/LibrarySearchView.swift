@@ -68,14 +68,21 @@ struct LibrarySearchResultsView: View {
 
     private var content: some View {
             VStack(alignment: .leading, spacing: 8) {
-                Text(results.isEmpty ? "No tracks match “\(query)”" : "\(results.count) \(results.count == 1 ? "track" : "tracks")")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundColor(DJTheme.textSecondary)
-                    .accessibilityAddTraits(.updatesFrequently)
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(results, id: \.self) { path in
-                            LibrarySearchRow(appState: appState, path: path)
+                if results.isEmpty {
+                    // Own English text: the system variant follows the Mac's language, the rest of the app does not.
+                    ContentUnavailableView("No Results for “\(query)”", systemImage: "magnifyingglass",
+                                           description: Text("Check the spelling or try a new search."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Text("\(results.count) \(results.count == 1 ? "track" : "tracks")")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(DJTheme.textSecondary)
+                        .accessibilityAddTraits(.updatesFrequently)
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(results, id: \.self) { path in
+                                LibrarySearchRow(appState: appState, path: path)
+                            }
                         }
                     }
                 }

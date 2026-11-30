@@ -82,7 +82,7 @@ public struct LocalTrackAnalyzer: Sendable {
 
         while frameOffset < frameCount {
             let requested = AVAudioFrameCount(min(Int64(chunkFrames), frameCount - frameOffset))
-            do { try file.read(into: buffer, frameCount: requested) }
+            do { guard try file.readChunk(into: buffer, frameCount: requested) else { break } }
             catch { throw LocalAnalysisError.unreadableAudio(error.localizedDescription) }
             let count = Int(buffer.frameLength)
             guard count > 0, let channelsData = buffer.floatChannelData else { throw LocalAnalysisError.invalidAudioFormat }

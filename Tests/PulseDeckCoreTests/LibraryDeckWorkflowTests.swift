@@ -513,6 +513,8 @@ final class LibraryDeckWorkflowTests: XCTestCase {
         XCTAssertEqual(f.audio.deckAGraph.loadedTrackURL, f.root.appendingPathComponent(f.path), "The playing track keeps going")
         XCTAssertTrue(f.audio.deckAGraph.isMasterPlaying)
         XCTAssertNil(f.app.deckLoadMessage(for: .deckA))
+    }
+
     func testSymlinkedTrackInsideTheLibraryLoadsAndOneOutsideIsRefused() async throws {
         let f = try Fixture(); defer { f.cleanup() }
         let linked = "00_Private/linked.wav"

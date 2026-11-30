@@ -77,7 +77,7 @@ public struct NativeRhythmTrackAnalyzer: Sendable {
             try Task.checkCancellation()
             let requested = AVAudioFrameCount(min(Int64(chunkFrames), frameCount - frameOffset))
             do {
-                try file.read(into: buffer, frameCount: requested)
+                guard try file.readChunk(into: buffer, frameCount: requested) else { break }
             } catch {
                 throw NativeRhythmAnalysisError.unreadableAudio(error.localizedDescription)
             }

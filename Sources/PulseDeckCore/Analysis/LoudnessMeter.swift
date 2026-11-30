@@ -42,7 +42,7 @@ public enum LoudnessMeter {
         while file.framePosition < file.length {
             if Task.isCancelled { throw CancellationError() }
             let want = AVAudioFrameCount(min(Int64(chunkFrames), file.length - file.framePosition))
-            do { try file.read(into: buffer, frameCount: want) } catch { throw Failure.unreadable(error.localizedDescription) }
+            do { guard try file.readChunk(into: buffer, frameCount: want) else { break } } catch { throw Failure.unreadable(error.localizedDescription) }
             let count = Int(buffer.frameLength)
             guard count > 0, let data = buffer.floatChannelData else { break }
             for c in 0..<channels {

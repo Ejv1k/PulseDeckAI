@@ -91,8 +91,7 @@ public struct SlaneyMelSpectrogram: Sendable {
             while file.framePosition < srcLength {
                 let framesRemaining = AVAudioFrameCount(srcLength - file.framePosition)
                 let toRead = min(chunkCapacity, framesRemaining)
-                try file.read(into: buffer, frameCount: toRead)
-                guard buffer.frameLength > 0, let channelData = buffer.floatChannelData else {
+                guard try file.readChunk(into: buffer, frameCount: toRead), buffer.frameLength > 0, let channelData = buffer.floatChannelData else {
                     break
                 }
                 samples.append(contentsOf: UnsafeBufferPointer(start: channelData[0], count: Int(buffer.frameLength)))
@@ -123,7 +122,10 @@ public struct SlaneyMelSpectrogram: Sendable {
                 return nil
             }
             do {
-                try file.read(into: inBuffer, frameCount: readCapacity)
+                guard try file.readChunk(into: inBuffer, frameCount: readCapacity), inBuffer.frameLength > 0 else {
+                    outStatus.pointee = .endOfStream
+                    return nil
+                }
                 outStatus.pointee = .haveData
                 return inBuffer
             } catch {

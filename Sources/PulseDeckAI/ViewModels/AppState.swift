@@ -848,7 +848,7 @@ public final class AppState: ObservableObject {
     /// The single entry point shared by the real LOAD control and native library drops.
     /// Returns false only for immediate refusals; disk failures arrive later as the deck message.
     @discardableResult
-    func startTrackLoad(relativePath: String, deck: DeckIdentifier, focusOnSuccess: Bool = false) -> Bool {
+    func startTrackLoad(relativePath: String, deck: DeckIdentifier, focusOnSuccess: Bool = false, onlyIfIdle: Bool = false) -> Bool {
         cancelPendingDeckLoad(deck: deck)
         if let reason = deckLoadRefusal(deck: deck) {
             reportDeckLoadFailure(reason, deck: deck)
@@ -881,6 +881,9 @@ public final class AppState: ObservableObject {
             case .success(let load):
                 if let reason = self.deckLoadRefusal(deck: deck) {
                     self.reportDeckLoadFailure(reason, deck: deck)
+                } else if onlyIfIdle, self.isDeckBusyForAutomaticLoad(deck) {
+                    // The DJ started this deck while the file opened; an automatic load must not cut it.
+                    self.deckLoadMessages[deck] = nil
                 } else if self.commitDeckLoad(load, relativePath: relativePath, deck: deck), focusOnSuccess {
                     self.focusMasterDeck(deck)
                 }
@@ -1704,6 +1707,12 @@ public final class AppState: ObservableObject {
 
     // MARK: - Up Next
 
+    /// Automatic loads never replace a deck that plays or is audible, whatever the Safety Lock says.
+    private func isDeckBusyForAutomaticLoad(_ deck: DeckIdentifier) -> Bool {
+        let graph = deck == .deckA ? audioCoordinator?.deckAGraph : audioCoordinator?.deckBGraph
+        return graph?.isMasterPlaying != false || isMasterDeckOnAir(deck)
+    }
+
     /// The command that observed completion still holds the automation token, so wait for it to finish.
     private func loadUpNext(into deck: DeckIdentifier) {
         let finishedTrack = (deck == .deckA ? deckATrack : deckBTrack)?.relativePath
@@ -1718,10 +1727,8 @@ public final class AppState: ObservableObject {
                   !self.isTransitionBusy, let next = self.upNext.first else { return }
             // A track the DJ loaded meanwhile wins over the queue.
             guard (deck == .deckA ? self.deckATrack : self.deckBTrack)?.relativePath == finishedTrack else { return }
-            // Automatic loads never replace a deck that plays or is audible, whatever the Safety Lock says.
-            let graph = deck == .deckA ? self.audioCoordinator?.deckAGraph : self.audioCoordinator?.deckBGraph
-            guard graph?.isMasterPlaying == false, !self.isMasterDeckOnAir(deck) else { return }
-            guard self.startTrackLoad(relativePath: next, deck: deck) else { return }
+            guard !self.isDeckBusyForAutomaticLoad(deck) else { return }
+            guard self.startTrackLoad(relativePath: next, deck: deck, onlyIfIdle: true) else { return }
             await self.waitForPendingDeckLoad(deck: deck)
             // A track that failed to load must not block the queue behind it; the deck shows why.
             // A load the DJ superseded meanwhile succeeds and clears the message, so it is not a failure.

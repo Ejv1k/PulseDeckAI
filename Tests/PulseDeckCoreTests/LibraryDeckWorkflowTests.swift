@@ -495,6 +495,26 @@ final class LibraryDeckWorkflowTests: XCTestCase {
         XCTAssertEqual(f.app.deckATrack?.relativePath, second)
     }
 
+    func testAutomaticLoadSkipsADeckTheDJStartedWhileTheFileOpened() async throws {
+        let f = try Fixture(duration: 2); defer { f.cleanup() }
+        let second = "00_Private/second.wav"
+        try FileManager.default.copyItem(at: f.root.appendingPathComponent(f.path), to: f.root.appendingPathComponent(second))
+        XCTAssertTrue(f.app.loadTrack(relativePath: f.path, deck: .deckA))
+        f.app.setMasterSafetyLockEnabled(false) // The lock must not be what protects the live deck.
+        let gate = PreparationGate()
+        f.app.beforeDeckLoadPreparationForTesting = { await gate.enter($0) }
+        XCTAssertTrue(f.app.startTrackLoad(relativePath: second, deck: .deckA, onlyIfIdle: true))
+        await waitUntilStarted(gate, count: 1)
+        f.app.updateCrossfader(position: 0)
+        f.app.toggleDeckPlay(deck: .deckA)
+        XCTAssertTrue(f.audio.deckAGraph.isMasterPlaying)
+        await gate.releaseAll()
+        await f.app.waitForPendingDeckLoad(deck: .deckA)
+        XCTAssertEqual(f.audio.deckAGraph.loadedTrackURL, f.root.appendingPathComponent(f.path), "The playing track keeps going")
+        XCTAssertTrue(f.audio.deckAGraph.isMasterPlaying)
+        XCTAssertNil(f.app.deckLoadMessage(for: .deckA))
+    }
+
     func testSymlinkedTrackInsideTheLibraryLoadsAndOneOutsideIsRefused() async throws {
         let f = try Fixture(); defer { f.cleanup() }
         let linked = "00_Private/linked.wav"

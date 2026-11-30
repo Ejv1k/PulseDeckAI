@@ -719,6 +719,7 @@ public struct LibraryBrowserView: View {
 
     private func handleAuditionKeyPress(_ press: KeyPress) -> KeyPress.Result {
         guard appState.previewTrackPath != nil else { return .ignored }
+        guard press.modifiers.intersection([.command, .control, .option]).isEmpty else { return .ignored }
 
         if press.key == .leftArrow {
             if press.modifiers.contains(.shift) {

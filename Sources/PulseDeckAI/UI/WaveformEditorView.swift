@@ -980,6 +980,8 @@ public struct WaveformEditorView: View {
         // Since focusable() is on WaveformEditorView and this handler is attached to the view,
         // it only executes when the waveform view has active keyboard focus, preserving text fields.
         guard model.currentTrack != nil else { return .ignored }
+        // A menu shortcut such as ⌘V must not move a saved cue. Option stays allowed: Czech "[" and "]" need it.
+        guard press.modifiers.intersection([.command, .control]).isEmpty else { return .ignored }
 
         switch press.characters {
         case "i", "I":

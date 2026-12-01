@@ -72,7 +72,7 @@ public struct WaveformEditorView: View {
                 HStack(spacing: 4) {
                     ProgressView().controlSize(.mini)
                     Text("Analyzing…")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(DJTheme.deckA)
                 }
             case .complete:
@@ -80,7 +80,7 @@ public struct WaveformEditorView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 9))
                     Text("Loading…")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                 }
                 .foregroundColor(DJTheme.master)
             case .failed(let reason):
@@ -89,7 +89,7 @@ public struct WaveformEditorView: View {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 9))
                         Text("Try Again")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                     }
                     .foregroundColor(DJTheme.statusWarning)
                     .padding(.horizontal, 8)
@@ -198,7 +198,7 @@ public struct WaveformEditorView: View {
                             ForEach([(0.5, "×½"), (2.0, "×2")], id: \.0) { factor, label in
                                 Button(label) { model.scaleBPM(by: factor) }
                                     .buttonStyle(.borderless)
-                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .font(.system(size: 10, weight: .semibold))
                                     .foregroundColor(DJTheme.textSecondary)
                                     .help(factor < 1 ? "Halve tempo (track was read at double time)" : "Double tempo (track was read at half time)")
                                     .accessibilityLabel(factor < 1 ? "Halve BPM" : "Double BPM")
@@ -210,7 +210,7 @@ public struct WaveformEditorView: View {
 
                             if track.manualOverrides.isManual {
                                 Text("Manual Override")
-                                    .font(.system(size: 8.5, weight: .semibold))
+                                    .font(.system(size: 10, weight: .semibold))
                                     .padding(.horizontal, 4)
                                     .padding(.vertical, 1)
                                     .background(DJTheme.cue.opacity(0.2))
@@ -232,7 +232,7 @@ public struct WaveformEditorView: View {
                                 .lineLimit(1)
 
                             Text(pendingStatusText(for: selected))
-                                .font(.system(size: 9.5))
+                                .font(.system(size: 10))
                                 .foregroundColor(DJTheme.textSecondary)
                         }
                     }
@@ -315,7 +315,7 @@ public struct WaveformEditorView: View {
                             model.resetZoom()
                         }) {
                             Text("Fit")
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                                 .padding(.horizontal, 6)
                                 .frame(minHeight: DJTheme.minTouchTarget)
                                 .background(DJTheme.cardHeader)
@@ -331,7 +331,7 @@ public struct WaveformEditorView: View {
                 headerToolbarAnalysisAction(for: selected)
             } else {
                 Text("Select a track in crate to inspect cues")
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundColor(DJTheme.textMuted)
             }
         }
@@ -370,7 +370,7 @@ public struct WaveformEditorView: View {
                             .font(.system(size: 20))
                             .foregroundColor(DJTheme.deckA)
                         Text(pendingCanvasPrompt(for: selected))
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 10))
                             .foregroundColor(DJTheme.textSecondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 16)
@@ -386,7 +386,7 @@ public struct WaveformEditorView: View {
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundColor(DJTheme.textSecondary)
                         Text("Select a track from library to inspect waveform, beat grid, and cues.")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 10))
                             .foregroundColor(DJTheme.textMuted)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -481,7 +481,7 @@ public struct WaveformEditorView: View {
                             Spacer()
                             if model.aiTrimBypass && startX > 50 {
                                 Text("BYPASS")
-                                    .font(.system(size: 7.5, weight: .black, design: .monospaced))
+                                    .font(.system(size: 10, weight: .black, design: .monospaced))
                                     .foregroundColor(.orange.opacity(0.85))
                                     .padding(.trailing, 4)
                             }
@@ -565,11 +565,11 @@ public struct WaveformEditorView: View {
             // Top Badge Handle (anchored within canvas bounds to prevent edge clipping)
             HStack(spacing: 2) {
                 Text(cue.shortLabel)
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundColor(.black)
 
                 Text(formatTime(cueTime))
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .monospacedDigit()
                     .foregroundColor(.black)
             }
@@ -735,7 +735,7 @@ public struct WaveformEditorView: View {
 
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(cue.displayName)
-                                    .font(.system(size: 9, weight: .semibold))
+                                    .font(.system(size: 10, weight: .semibold))
                                     .foregroundColor(isSelected ? cue.color : DJTheme.textSecondary)
 
                                 Text(formatTime(cueTime))
@@ -763,13 +763,13 @@ public struct WaveformEditorView: View {
                 if let selected = model.selectedCue {
                     HStack(spacing: 4) {
                         Text("Nudge \(selected.shortLabel):")
-                            .font(.system(size: 9.5, weight: .medium))
+                            .font(.system(size: 10, weight: .medium))
                             .foregroundColor(DJTheme.textMuted)
 
                         Button("-50ms") {
                             model.nudgeCue(selected, deltaSeconds: -0.050)
                         }
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .monospacedDigit()
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
@@ -780,7 +780,7 @@ public struct WaveformEditorView: View {
                         Button("+50ms") {
                             model.nudgeCue(selected, deltaSeconds: 0.050)
                         }
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .monospacedDigit()
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
@@ -815,9 +815,9 @@ public struct WaveformEditorView: View {
             Button(action: { isDetailedEditorExpanded = false }) {
                 HStack(spacing: 3) {
                     Image(systemName: "chevron.up")
-                        .font(.system(size: 8))
+                        .font(.system(size: 9))
                     Text("Compact")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                 }
                 .foregroundColor(DJTheme.textSecondary)
                 .padding(.horizontal, 6)
@@ -848,11 +848,11 @@ public struct WaveformEditorView: View {
                                 .frame(width: 6, height: 6)
 
                             Text(cue.shortLabel)
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .foregroundColor(isSelected ? cue.color : DJTheme.textSecondary)
 
                             Text(formatTime(cueTime))
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold))
                                 .monospacedDigit()
                                 .foregroundColor(DJTheme.textPrimary)
                         }
@@ -880,9 +880,9 @@ public struct WaveformEditorView: View {
                 }) {
                     HStack(spacing: 4) {
                         Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 8))
+                            .font(.system(size: 9))
                         Text("Nudge & Minimap")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                     }
                     .foregroundColor(DJTheme.textSecondary)
                     .padding(.horizontal, 6)
@@ -900,12 +900,12 @@ public struct WaveformEditorView: View {
                         .foregroundColor(DJTheme.textMuted)
                     if let selected = selectedTrackPath {
                         Text(cueSummaryPrompt(for: selected))
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 10))
                             .foregroundColor(DJTheme.textSecondary)
                             .lineLimit(1)
                     } else {
                         Text("Select a track in the library to inspect cue points")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 10))
                             .foregroundColor(DJTheme.textMuted)
                     }
                 }
@@ -927,7 +927,7 @@ public struct WaveformEditorView: View {
                     .scaleEffect(0.6)
                     .frame(width: 10, height: 10)
                 Text("Saving…")
-                    .font(.system(size: 8.5, weight: .medium, design: .monospaced))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundColor(DJTheme.deckA)
             }
             .accessibilityIdentifier("waveformCompactSavingStatus")
@@ -939,10 +939,10 @@ public struct WaveformEditorView: View {
     private func compactErrorView(error: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 8.5))
+                .font(.system(size: 9))
                 .foregroundColor(DJTheme.statusError)
             Text(error)
-                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .foregroundColor(DJTheme.statusError)
                 .lineLimit(1)
         }
@@ -956,11 +956,11 @@ public struct WaveformEditorView: View {
             // Hotkey cheat sheet
             HStack(spacing: 6) {
                 Text("HOTKEYS:")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundColor(DJTheme.textMuted)
 
                 Text("[I] In/Start  [O] Out/End  [V] Vocal  [M] MixOut  [←/→] Nudge  [+/-] Zoom")
-                    .font(.system(size: 9, design: .monospaced))
+                    .font(.system(size: 10, design: .monospaced))
                     .foregroundColor(DJTheme.textSecondary)
             }
 
@@ -973,16 +973,16 @@ public struct WaveformEditorView: View {
                         .scaleEffect(0.6)
                         .frame(width: 10, height: 10)
                     Text("Saving…")
-                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundColor(DJTheme.deckA)
                 }
             } else if let error = model.errorMessage {
                 Text(error)
-                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundColor(DJTheme.statusError)
             } else {
                 Text(model.statusMessage)
-                    .font(.system(size: 9, design: .monospaced))
+                    .font(.system(size: 10, design: .monospaced))
                     .foregroundColor(DJTheme.textMuted)
             }
         }

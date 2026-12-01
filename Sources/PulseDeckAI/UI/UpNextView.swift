@@ -24,7 +24,7 @@ struct UpNextView: View {
 
             if appState.upNext.isEmpty {
                 Text("Add tracks with + or right-click › Play Next. After a transition, the first one loads into the free deck.")
-                    .font(.system(size: 9.5))
+                    .font(.system(size: 10))
                     .foregroundColor(DJTheme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
@@ -79,7 +79,7 @@ struct UpNextView: View {
             }
             if let bpm = entry?.displayBPM, bpm > 0 {
                 Text(String(format: "%.0f", bpm))
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .monospacedDigit()
                     .foregroundColor(DJTheme.textMuted)
             }

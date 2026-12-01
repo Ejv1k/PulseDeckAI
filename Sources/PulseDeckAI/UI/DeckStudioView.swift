@@ -91,7 +91,7 @@ public struct DeckStudioView: View {
         if let playhead = appState.deckPlayheadSeconds(deck),
            let bars = MixCountdown.barsRemaining(playhead: playhead, mixOut: track.cueMarkers.mixOutCue, bpm: track.bpm * 4 / track.beatsPerBar) {
             Text(bars <= 1 ? "Mix now" : "Mix in \(bars) bars")
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .lineLimit(1)
                 .fixedSize()
                 .monospacedDigit()
@@ -123,7 +123,7 @@ public struct DeckStudioView: View {
                 if appState.isMasterDeckOnAir(deck) {
                     Label(appState.isMasterSafetyLockEnabled ? "On Air · Locked" : "On Air · Unlocked",
                           systemImage: appState.isMasterSafetyLockEnabled ? "lock.fill" : "lock.open")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(color)
                         .lineLimit(1)
                 }
@@ -169,7 +169,7 @@ public struct DeckStudioView: View {
 
                             if track.analyzerVersion == "unanalysed-playback" {
                                 Text("Not analyzed")
-                                    .font(.system(size: 9, weight: .medium))
+                                    .font(.system(size: 10, weight: .medium))
                                     .foregroundColor(DJTheme.textMuted)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 1)
@@ -302,12 +302,12 @@ public struct DeckStudioView: View {
         if appState.isAutoGainEnabled {
             if appState.isMeasuringLoudness(deck) {
                 Text("Gain…")
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundColor(DJTheme.textMuted)
                     .help("Measuring loudness to level this track")
             } else if let gain = appState.autoGainDB(deck) {
                 Text(abs(gain) < 0.05 ? "Gain 0 dB" : String(format: "Gain %+.1f dB", gain))
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .monospacedDigit()
                     .foregroundColor(DJTheme.textSecondary)
                     .help("Keeps every song at a steady volume")
@@ -322,7 +322,7 @@ public struct DeckStudioView: View {
 
             Toggle(isOn: $appState.isAutoGainEnabled) {
                 Text("Auto Gain")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(DJTheme.textSecondary)
             }
             .toggleStyle(.switch)
@@ -331,7 +331,7 @@ public struct DeckStudioView: View {
             .accessibilityIdentifier("autoGainToggle")
 
             Text("Crossfader")
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundColor(DJTheme.textMuted)
 
             Slider(
@@ -348,19 +348,19 @@ public struct DeckStudioView: View {
 
             HStack {
                 Text("Deck A")
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundColor(DJTheme.deckA)
 
                 Spacer()
 
                 Text("Center")
-                    .font(.system(size: 8, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundColor(DJTheme.textMuted)
 
                 Spacer()
 
                 Text("Deck B")
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundColor(DJTheme.deckB)
             }
 
@@ -548,7 +548,7 @@ public struct DeckStudioView: View {
 
                     if !isSoundboardExpanded {
                         Text("F1–F8")
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: 10, weight: .medium))
                             .foregroundColor(DJTheme.textMuted)
                     }
 
@@ -573,7 +573,7 @@ public struct DeckStudioView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text("[\(pad.keyLabel)]")
-                        .font(.system(size: 9.5, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundColor(pad.isPlaying ? Color.black : DJTheme.textSecondary)
 
                     Spacer()
@@ -592,14 +592,14 @@ public struct DeckStudioView: View {
                     // The built-in tone is the normal default and needs no label; only a failed file is named.
                     if pad.isFallback, pad.error != nil {
                         Text("File failed · tone")
-                            .font(.system(size: 8, weight: .medium))
+                            .font(.system(size: 10, weight: .medium))
                             .foregroundColor(pad.isPlaying ? Color.black.opacity(0.8) : DJTheme.textMuted)
                     }
 
                     Spacer()
 
                     Text(formatDuration(pad.durationSeconds))
-                        .font(.system(size: 8, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .monospacedDigit()
                         .foregroundColor(pad.isPlaying ? Color.black.opacity(0.8) : DJTheme.textMuted)
                 }

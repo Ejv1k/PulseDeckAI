@@ -65,7 +65,7 @@ public struct StatusHeaderView: View {
                                 .foregroundColor(DJTheme.statusWarning)
                                 .lineLimit(1)
                             Text("(Unresolved)")
-                                .font(.system(size: 9.5, weight: .medium))
+                                .font(.system(size: 10, weight: .medium))
                                 .foregroundColor(DJTheme.statusWarning)
                         }
                     }

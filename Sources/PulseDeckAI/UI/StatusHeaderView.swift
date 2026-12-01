@@ -4,7 +4,6 @@ import PulseDeckCore
 /// Library status and actions in the window toolbar, as Mac apps do, instead of a custom header row.
 /// The window title already names the app; this keeps the studio's vertical space for the decks.
 public struct StatusHeaderView: ToolbarContent {
-    // Read inside ContentView's body, so its EnvironmentObject keeps the toolbar current.
     let appState: AppState
     let rescanLibrary: () -> Void
 
@@ -18,19 +17,29 @@ public struct StatusHeaderView: ToolbarContent {
             LibraryStatusChip(appState: appState)
         }
         ToolbarItemGroup(placement: .primaryAction) {
-            Button(action: { appState.openLibrary() }) {
-                Label("Open Library…", systemImage: "folder")
-            }
-            .disabled(!appState.canOpenLibrary)
-            .help(appState.libraryLocationUnavailableReason ?? "Choose library root folder containing crates")
-
-            Button(action: rescanLibrary) {
-                Label(appState.isScanning ? "Scanning…" : "Rescan", systemImage: "arrow.clockwise")
-            }
-            .disabled(appState.isScanning)
-            .help("Rescan the library for new tracks")
-            .accessibilityHint("Scans library directory for new audio tracks and crates")
+            LibraryToolbarActions(appState: appState, rescanLibrary: rescanLibrary)
         }
+    }
+}
+
+/// Toolbar content is not re-read on every state change, so the buttons observe the app state themselves.
+private struct LibraryToolbarActions: View {
+    @ObservedObject var appState: AppState
+    let rescanLibrary: () -> Void
+
+    var body: some View {
+        Button(action: { appState.openLibrary() }) {
+            Label("Open Library…", systemImage: "folder")
+        }
+        .disabled(!appState.canOpenLibrary)
+        .help(appState.libraryLocationUnavailableReason ?? "Choose library root folder containing crates")
+
+        Button(action: rescanLibrary) {
+            Label(appState.isScanning ? "Scanning…" : "Rescan", systemImage: "arrow.clockwise")
+        }
+        .disabled(appState.isScanning)
+        .help("Rescan the library for new tracks")
+        .accessibilityHint("Scans library directory for new audio tracks and crates")
     }
 }
 
@@ -64,6 +73,13 @@ private struct LibraryStatusChip: View {
         .help(appState.libraryLocationError
             ?? appState.resolvedLibraryRootURL?.standardizedFileURL.path
             ?? "Unresolved library path: \(appState.libraryRootURL.standardizedFileURL.path). Use Open Library… to choose a folder.")
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        let path = appState.libraryRootURL.standardizedFileURL.path
+        let library = appState.resolvedLibraryRootURL != nil ? "Library directory: \(path)" : "Unresolved library directory: \(path)"
+        return "\(library). Status: \(appState.libraryLocationError ?? appState.statusMessage)"
     }
 }

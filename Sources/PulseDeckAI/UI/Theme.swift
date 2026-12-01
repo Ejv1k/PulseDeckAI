@@ -75,13 +75,29 @@ public enum DJTheme {
 
 /// Tactile button style providing responsive scale feedback on press (Emil Kowalski / Apple Design).
 public struct StudioPressableStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
-            .animation(.easeOut(duration: 0.10), value: configuration.isPressed)
+        StudioPressableBody(configuration: configuration)
+    }
+
+    private struct StudioPressableBody: View {
+        let configuration: Configuration
+        @State private var isHovered = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .overlay(
+                    RoundedRectangle(cornerRadius: DJTheme.controlRadius)
+                        .fill(Color.primary.opacity(isEnabled && isHovered ? 0.06 : 0))
+                        .allowsHitTesting(false)
+                )
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
+                .animation(.easeOut(duration: 0.10), value: configuration.isPressed)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+                .onHover { isHovered = isEnabled && $0 }
+        }
     }
 }

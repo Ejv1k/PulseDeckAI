@@ -99,6 +99,7 @@ public struct LibraryBrowserView: View {
                                         RoundedRectangle(cornerRadius: DJTheme.controlRadius)
                                             .stroke(appState.selectedCrate?.id == crate.id ? DJTheme.deckA.opacity(0.4) : Color.clear, lineWidth: 1)
                                     )
+                                    .modifier(HoverHighlight(cornerRadius: DJTheme.controlRadius))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -420,6 +421,7 @@ public struct LibraryBrowserView: View {
                                     .background(isSelected ? DJTheme.deckA.opacity(0.1) : Color.clear)
                                     .cornerRadius(DJTheme.controlRadius)
                                     .contentShape(Rectangle())
+                                    .modifier(HoverHighlight(cornerRadius: DJTheme.controlRadius))
                                     .contextMenu { UpNextMenu(appState: appState, relativePath: relPath) }
                                     .draggable(transfer)
                                 }
@@ -1069,5 +1071,24 @@ private struct CompatibilityBadges: View {
             .background(colour.opacity(0.2))
             .foregroundColor(colour)
             .cornerRadius(DJTheme.chipRadius)
+    }
+}
+
+/// Subtle pointer hover fill so trackpad users can target rows before clicking.
+private struct HoverHighlight: ViewModifier {
+    let cornerRadius: CGFloat
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(Color.primary.opacity(isHovered ? 0.05 : 0))
+                    .allowsHitTesting(false)
+            )
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
     }
 }

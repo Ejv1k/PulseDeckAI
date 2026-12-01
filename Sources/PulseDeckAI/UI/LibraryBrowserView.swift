@@ -748,6 +748,8 @@ public struct LibraryBrowserView: View {
                     Text("\(progress.done)/\(progress.total)")
                         .font(.system(size: 10, weight: .semibold))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundColor(DJTheme.textSecondary)
                     Button("Stop") { appState.cancelCrateAnalysis() }
                         .controlSize(.small)

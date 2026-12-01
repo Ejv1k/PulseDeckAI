@@ -479,7 +479,7 @@ public struct WaveformEditorView: View {
                     .overlay(
                         HStack {
                             Spacer()
-                            if model.aiTrimBypass && startX > 50 {
+                            if model.aiTrimBypass && startX > 60 { // Room for the 10 pt label clear of the trim handle.
                                 Text("BYPASS")
                                     .font(.system(size: 10, weight: .black, design: .monospaced))
                                     .foregroundColor(.orange.opacity(0.85))

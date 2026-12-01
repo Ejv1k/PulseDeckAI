@@ -163,7 +163,7 @@ public struct PulseDeckApp: App {
                 Divider()
                 Button("Mix Now") { Task { await appState.executeTransition() } }
                     .disabled(!appState.transitionIsReady || appState.isTransitionBusy)
-                Button(appState.isAutoPilotArmed ? "Cancel Mix at Cue" : "Mix at Cue") { Task { await appState.toggleAutoPilot() } }
+                Button(appState.isAutoPilotArmed ? "Cancel Auto Mix" : "Mix at Cue") { Task { await appState.toggleAutoPilot() } }
                     .disabled(!appState.isAutoPilotArmed && (appState.autoPilotReadinessMessage != nil || appState.isTransitionBusy))
                 Divider()
                 Toggle("Safety Lock", isOn: Binding(get: { appState.isMasterSafetyLockEnabled },

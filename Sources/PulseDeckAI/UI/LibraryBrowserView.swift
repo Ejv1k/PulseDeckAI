@@ -1087,7 +1087,6 @@ private struct HoverHighlight: ViewModifier {
                     .fill(Color.primary.opacity(isHovered ? 0.05 : 0))
                     .allowsHitTesting(false)
             )
-            .contentShape(Rectangle())
             .onHover { isHovered = $0 }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
     }

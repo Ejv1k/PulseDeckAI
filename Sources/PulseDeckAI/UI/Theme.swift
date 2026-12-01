@@ -86,18 +86,17 @@ public struct StudioPressableStyle: ButtonStyle {
         @State private var isHovered = false
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.colorScheme) private var colorScheme
 
         var body: some View {
+            // Brightness follows the button's own shape (circles, chips, capsules); an overlay would not.
             configuration.label
-                .overlay(
-                    RoundedRectangle(cornerRadius: DJTheme.controlRadius)
-                        .fill(Color.primary.opacity(isEnabled && isHovered ? 0.06 : 0))
-                        .allowsHitTesting(false)
-                )
+                .brightness(isEnabled && isHovered ? (colorScheme == .dark ? 0.08 : -0.05) : 0)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
                 .animation(.easeOut(duration: 0.10), value: configuration.isPressed)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
                 .onHover { isHovered = isEnabled && $0 }
+                .onChange(of: isEnabled) { isHovered = false } // A disabled button may miss the pointer leaving.
         }
     }
 }

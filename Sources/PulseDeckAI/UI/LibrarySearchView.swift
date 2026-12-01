@@ -119,7 +119,7 @@ private struct LibrarySearchRow: View {
                         .foregroundColor(isSelected ? DJTheme.textPrimary : DJTheme.textSecondary)
                         .lineLimit(1)
                     Text(crateTitle)
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 10))
                         .foregroundColor(DJTheme.textMuted)
                         .lineLimit(1)
                 }
@@ -129,7 +129,7 @@ private struct LibrarySearchRow: View {
             }
             if let entry, entry.bpm > 0 {
                 Text(entry.tempoLabel)
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .monospacedDigit()
                     .foregroundColor(DJTheme.deckA)
             }

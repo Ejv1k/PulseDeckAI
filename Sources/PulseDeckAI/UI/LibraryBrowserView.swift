@@ -69,7 +69,7 @@ public struct LibraryBrowserView: View {
 
                                             if !crate.isReadable {
                                                 Text("Unreadable")
-                                                    .font(.system(size: 9.5, weight: .semibold))
+                                                    .font(.system(size: 10, weight: .semibold))
                                                     .foregroundColor(DJTheme.statusWarning)
                                             }
                                         }
@@ -116,7 +116,7 @@ public struct LibraryBrowserView: View {
                                     .font(.system(size: 10.5, weight: .semibold))
                                     .foregroundColor(DJTheme.statusWarning)
                                 Text(error)
-                                    .font(.system(size: 9.5))
+                                    .font(.system(size: 10))
                                     .foregroundColor(DJTheme.textSecondary)
                                     .lineLimit(4)
                             }
@@ -127,7 +127,7 @@ public struct LibraryBrowserView: View {
                                     .font(.system(size: 10.5, weight: .semibold))
                                     .foregroundColor(DJTheme.textSecondary)
                                 Text("Add crate subfolders:\nPulseDeck_Library/Favorites/track.mp3")
-                                    .font(.system(size: 9.5))
+                                    .font(.system(size: 10))
                                     .foregroundColor(DJTheme.textMuted)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -156,6 +156,7 @@ public struct LibraryBrowserView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(selected.title)
                                 .font(.system(size: 13, weight: .bold))
+                                .lineLimit(1)
                                 .foregroundColor(DJTheme.textPrimary)
                                 .help(selected.folderName)
                         }
@@ -176,7 +177,7 @@ public struct LibraryBrowserView: View {
                                         .fill(DJTheme.deckA)
                                         .frame(width: 5, height: 5)
                                     Text("Deck A")
-                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .font(.system(size: 10, weight: .semibold))
                                 }
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 3)
@@ -198,7 +199,7 @@ public struct LibraryBrowserView: View {
                                         .fill(DJTheme.deckB)
                                         .frame(width: 5, height: 5)
                                     Text("Deck B")
-                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .font(.system(size: 10, weight: .semibold))
                                 }
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 3)
@@ -215,18 +216,18 @@ public struct LibraryBrowserView: View {
                             if let ref = appState.referenceTrack, ref.bpm <= 0,
                                ref.musicalKey.isEmpty || ref.musicalKey.caseInsensitiveCompare("Unknown") == .orderedSame {
                                 Text("Analyze to match")
-                                    .font(.system(size: 9.5))
+                                    .font(.system(size: 10))
                                     .foregroundColor(DJTheme.textMuted)
                                     .help("Analyze the reference deck's track to rank tracks by BPM and key")
                             } else if let ref = appState.referenceTrack {
                                 Text("\(ref.bpm > 0 ? ref.tempoLabel : "BPM —") • \(ref.musicalKey.isEmpty || ref.musicalKey.caseInsensitiveCompare("Unknown") == .orderedSame ? "Key —" : ref.musicalKey)")
-                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .font(.system(size: 10, weight: .semibold))
                                     .monospacedDigit()
                                     .foregroundColor(DJTheme.textSecondary)
                                     .lineLimit(1)
                             } else {
                                 Text("(No Track)")
-                                    .font(.system(size: 9.5))
+                                    .font(.system(size: 10))
                                     .foregroundColor(DJTheme.textMuted)
                             }
 
@@ -240,7 +241,7 @@ public struct LibraryBrowserView: View {
 
                             HStack(spacing: 4) {
                                 Text("Analysis:")
-                                    .font(.system(size: 9.5, weight: .bold))
+                                    .font(.system(size: 10, weight: .bold))
                                     .fixedSize()
                                     .foregroundColor(DJTheme.textSecondary)
 
@@ -248,7 +249,7 @@ public struct LibraryBrowserView: View {
                                     appState.selectedAnalysisMethod = .dsp
                                 }) {
                                     Text("Quick")
-                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .font(.system(size: 10, weight: .semibold))
                                         .fixedSize()
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 3)
@@ -268,7 +269,7 @@ public struct LibraryBrowserView: View {
                                     appState.selectedAnalysisMethod = .nativeModel
                                 }) {
                                     Text("Accurate")
-                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .font(.system(size: 10, weight: .semibold))
                                         .fixedSize()
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 3)
@@ -364,18 +365,18 @@ public struct LibraryBrowserView: View {
                                             HStack(spacing: 6) {
                                                 if track.bpm > 0 {
                                                     Text(track.tempoLabel)
-                                                        .font(.system(size: 9.5, weight: .semibold))
+                                                        .font(.system(size: 10, weight: .semibold))
                                                         .monospacedDigit()
                                                         .foregroundColor(DJTheme.deckA)
                                                 } else {
                                                     Text("BPM —")
-                                                        .font(.system(size: 9, weight: .medium))
+                                                        .font(.system(size: 10, weight: .medium))
                                                         .foregroundColor(DJTheme.textMuted)
                                                 }
 
                                                 if !track.musicalKey.isEmpty && track.musicalKey.caseInsensitiveCompare("Unknown") != .orderedSame {
                                                     Text(track.musicalKey)
-                                                        .font(.system(size: 9.5, weight: .semibold))
+                                                        .font(.system(size: 10, weight: .semibold))
                                                         .foregroundColor(DJTheme.cue)
                                                 }
                                             }
@@ -400,7 +401,7 @@ public struct LibraryBrowserView: View {
                                                 Image(systemName: (isPreviewing && appState.isPreviewPlaying) ? "pause.fill" : "headphones")
                                                 Text((isPreviewing && appState.isPreviewPlaying) ? "Pause" : "Cue")
                                             }
-                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .font(.system(size: 10, weight: .semibold))
                                             .padding(.horizontal, 6)
                                             .frame(minHeight: DJTheme.minTouchTarget)
                                             .background((isPreviewing && appState.isPreviewPlaying) ? DJTheme.cue : (isSelected || isPreviewing ? DJTheme.cue.opacity(0.18) : Color.clear))
@@ -526,7 +527,7 @@ public struct LibraryBrowserView: View {
 
                 if let error = appState.previewErrorMessage {
                     Text(error)
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(DJTheme.statusError)
                         .lineLimit(1)
                 }
@@ -598,7 +599,7 @@ public struct LibraryBrowserView: View {
                         appState.stepPreview(beats: -4.0)
                     }) {
                         Text("-4b")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .monospacedDigit()
                             .padding(.horizontal, 6)
                             .frame(minHeight: DJTheme.minTouchTarget)
@@ -619,7 +620,7 @@ public struct LibraryBrowserView: View {
                         appState.stepPreview(beats: -1.0)
                     }) {
                         Text("-1b")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .monospacedDigit()
                             .padding(.horizontal, 6)
                             .frame(minHeight: DJTheme.minTouchTarget)
@@ -640,7 +641,7 @@ public struct LibraryBrowserView: View {
                         appState.stepPreview(beats: 1.0)
                     }) {
                         Text("+1b")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .monospacedDigit()
                             .padding(.horizontal, 6)
                             .frame(minHeight: DJTheme.minTouchTarget)
@@ -661,7 +662,7 @@ public struct LibraryBrowserView: View {
                         appState.stepPreview(beats: 4.0)
                     }) {
                         Text("+4b")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .monospacedDigit()
                             .padding(.horizontal, 6)
                             .frame(minHeight: DJTheme.minTouchTarget)
@@ -746,8 +747,10 @@ public struct LibraryBrowserView: View {
                     ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
                         .frame(width: 50)
                     Text("\(progress.done)/\(progress.total)")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundColor(DJTheme.textSecondary)
                     Button("Stop") { appState.cancelCrateAnalysis() }
                         .controlSize(.small)
@@ -757,7 +760,7 @@ public struct LibraryBrowserView: View {
                     appState.analyzeCrate(selected)
                 } label: {
                     Label("Analyze All", systemImage: "waveform.badge.magnifyingglass")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(DJTheme.deckA)
                 }
                 .buttonStyle(.borderless)
@@ -887,7 +890,7 @@ struct LibraryTrackAnalysisButton: View {
                     Text("Analyze")
                 }
             }
-            .font(.system(size: 9.5, weight: .semibold))
+            .font(.system(size: 10, weight: .semibold))
             .foregroundColor(buttonForegroundColor)
             .padding(.horizontal, 6)
             .frame(minHeight: DJTheme.minTouchTarget)
@@ -1040,7 +1043,7 @@ extension LibraryCrateInfo {
 private struct PlayedLabel: View {
     var body: some View {
         Text("Played")
-            .font(.system(size: 9.5, weight: .medium))
+            .font(.system(size: 10, weight: .medium))
             .foregroundColor(DJTheme.textMuted)
     }
 }
@@ -1063,7 +1066,9 @@ private struct CompatibilityBadges: View {
 
     private func chip(_ text: String, colour: Color) -> some View {
         Text(text)
-            .font(.system(size: 8.5, weight: .bold))
+            .font(.system(size: 10, weight: .bold))
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(colour.opacity(0.2))

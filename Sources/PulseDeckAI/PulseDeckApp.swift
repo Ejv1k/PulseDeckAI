@@ -149,15 +149,34 @@ public struct PulseDeckApp: App {
                 .keyboardShortcut("f", modifiers: .command)
             }
             CommandMenu("Playback") {
-                // No bare-key menu shortcut: menus would fire it while typing. The studio handles T itself.
+                // No bare-key menu shortcuts: menus would fire them while typing. The studio handles Space, A/B and T itself.
+                ForEach([DeckIdentifier.deckA, .deckB], id: \.self) { deck in
+                    let name = deck == .deckA ? "Deck A" : "Deck B"
+                    let playing = deck == .deckA ? appState.isDeckAPlaying : appState.isDeckBPlaying
+                    // Same as the deck's own button: focus follows, and automation owns transport while mixing.
+                    Button(playing ? "Pause \(name)" : "Play \(name)") {
+                        appState.focusMasterDeck(deck)
+                        appState.toggleDeckPlay(deck: deck)
+                    }
+                    .disabled((deck == .deckA ? appState.deckATrack : appState.deckBTrack) == nil || appState.isTransitionBusy)
+                }
+                Divider()
+                Button("Mix Now") { Task { await appState.executeTransition() } }
+                    .disabled(!appState.transitionIsReady || appState.isTransitionBusy)
+                Button(appState.isAutoPilotArmed ? "Cancel Auto Mix" : "Mix at Cue") { Task { await appState.toggleAutoPilot() } }
+                    .disabled(!appState.isAutoPilotArmed && (appState.autoPilotReadinessMessage != nil || appState.isTransitionBusy))
+                Divider()
+                Toggle("Safety Lock", isOn: Binding(get: { appState.isMasterSafetyLockEnabled },
+                                                    set: { appState.setMasterSafetyLockEnabled($0) }))
                 Button("Toggle Talkover (T)") {
                     appState.toggleTalkover()
                 }
             }
             CommandMenu("Soundboard") {
-                ForEach(0..<8, id: \.self) { index in
-                    Button("Trigger Pad \(index + 1)") {
-                        appState.triggerSoundboardPad(index: index)
+                // Pad names as on the pads; the F-keys work in the studio, not as menu shortcuts.
+                ForEach(appState.soundboardPads) { pad in
+                    Button("\(pad.title) (\(pad.keyLabel))") {
+                        appState.triggerSoundboardPad(index: pad.index)
                     }
                 }
                 Divider()

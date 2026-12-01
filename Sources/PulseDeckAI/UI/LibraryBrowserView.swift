@@ -766,7 +766,6 @@ public struct LibraryBrowserView: View {
                         .foregroundColor(DJTheme.deckA)
                 }
                 .buttonStyle(StudioPressableStyle(hoverFill: true))
-                .controlSize(.small)
                 .disabled(!selected.isReadable || selected.audioFiles.isEmpty || appState.isAnalyzingLibraryTrack)
                 .help("Analyze every track in this crate that has no current analysis, one at a time")
             }

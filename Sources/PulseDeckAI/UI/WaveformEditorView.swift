@@ -197,7 +197,9 @@ public struct WaveformEditorView: View {
 
                             // Octave fix for half/double-time reads; saved as a manual override.
                             ForEach([(0.5, "×½"), (2.0, "×2")], id: \.0) { factor, label in
-                                Button(label) { model.scaleBPM(by: factor) }
+                                Button { model.scaleBPM(by: factor) } label: {
+                                    Text(label).padding(.horizontal, 4).contentShape(Rectangle())
+                                }
                                     .buttonStyle(StudioPressableStyle(hoverFill: true))
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundColor(DJTheme.textSecondary)
@@ -770,26 +772,32 @@ public struct WaveformEditorView: View {
                             .font(.system(size: 10, weight: .medium))
                             .foregroundColor(DJTheme.textMuted)
 
-                        Button("-50ms") {
+                        Button {
                             model.nudgeCue(selected, deltaSeconds: -0.050)
+                        } label: {
+                            Text("-50ms")
+                                .font(.system(size: 10, weight: .semibold))
+                                .monospacedDigit()
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(DJTheme.cardHeader)
+                                .cornerRadius(DJTheme.chipRadius)
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 10, weight: .semibold))
-                        .monospacedDigit()
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(DJTheme.cardHeader)
-                        .cornerRadius(DJTheme.chipRadius)
                         .buttonStyle(StudioPressableStyle())
 
-                        Button("+50ms") {
+                        Button {
                             model.nudgeCue(selected, deltaSeconds: 0.050)
+                        } label: {
+                            Text("+50ms")
+                                .font(.system(size: 10, weight: .semibold))
+                                .monospacedDigit()
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(DJTheme.cardHeader)
+                                .cornerRadius(DJTheme.chipRadius)
+                                .contentShape(Rectangle())
                         }
-                        .font(.system(size: 10, weight: .semibold))
-                        .monospacedDigit()
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(DJTheme.cardHeader)
-                        .cornerRadius(DJTheme.chipRadius)
                         .buttonStyle(StudioPressableStyle())
                     }
                 }

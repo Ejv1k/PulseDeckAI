@@ -75,7 +75,8 @@ public enum DJTheme {
 
 /// Tactile button style providing responsive scale feedback on press (Emil Kowalski / Apple Design).
 public struct StudioPressableStyle: ButtonStyle {
-    /// Buttons with no background of their own get a faint hover fill; brightness alone barely shows on bare text.
+    /// For bare labels (no background of their own): a faint rectangular hover fill, since brightness alone
+    /// barely shows on text, and dimming when disabled, which `.plain`/`.borderless` used to give them.
     let hoverFill: Bool
 
     public init(hoverFill: Bool = false) {
@@ -102,6 +103,7 @@ public struct StudioPressableStyle: ButtonStyle {
                     RoundedRectangle(cornerRadius: DJTheme.controlRadius)
                         .fill(Color.primary.opacity(hoverFill && isEnabled && isHovered ? 0.07 : 0))
                 )
+                .opacity(hoverFill && !isEnabled ? 0.45 : 1)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
                 .animation(.easeOut(duration: 0.10), value: configuration.isPressed)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)

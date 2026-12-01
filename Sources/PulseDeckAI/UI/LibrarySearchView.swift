@@ -28,6 +28,8 @@ struct LibrarySearchField: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 11))
                         .foregroundColor(DJTheme.textMuted)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(StudioPressableStyle(hoverFill: true))
                 .accessibilityLabel("Clear search")

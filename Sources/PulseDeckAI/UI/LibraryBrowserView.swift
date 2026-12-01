@@ -190,7 +190,7 @@ public struct LibraryBrowserView: View {
                                         .stroke(appState.compatibilityReferenceDeck == .deckA ? DJTheme.deckA.opacity(0.8) : DJTheme.border.opacity(0.6), lineWidth: 1)
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(StudioPressableStyle())
 
                             Button(action: {
                                 appState.setCompatibilityReferenceDeck(.deckB)
@@ -212,7 +212,7 @@ public struct LibraryBrowserView: View {
                                         .stroke(appState.compatibilityReferenceDeck == .deckB ? DJTheme.deckB.opacity(0.8) : DJTheme.border.opacity(0.6), lineWidth: 1)
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(StudioPressableStyle())
 
                             if let ref = appState.referenceTrack, ref.bpm <= 0,
                                ref.musicalKey.isEmpty || ref.musicalKey.caseInsensitiveCompare("Unknown") == .orderedSame {
@@ -262,7 +262,7 @@ public struct LibraryBrowserView: View {
                                                 .stroke(appState.selectedAnalysisMethod == .dsp ? DJTheme.deckA.opacity(0.8) : DJTheme.border.opacity(0.6), lineWidth: 1)
                                         )
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(StudioPressableStyle())
                                 .help("Quick analysis: fast tempo and cue estimate")
                                 .accessibilityLabel("Use quick analysis")
 
@@ -282,7 +282,7 @@ public struct LibraryBrowserView: View {
                                                 .stroke(appState.selectedAnalysisMethod == .nativeModel ? DJTheme.cue.opacity(0.8) : DJTheme.border.opacity(0.6), lineWidth: 1)
                                         )
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(StudioPressableStyle())
                                 .help("Accurate analysis: beat model with bar-aligned cues, key and singing detection")
                                 .accessibilityLabel("Use accurate analysis")
                             }
@@ -765,7 +765,7 @@ public struct LibraryBrowserView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(DJTheme.deckA)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(StudioPressableStyle(hoverFill: true))
                 .controlSize(.small)
                 .disabled(!selected.isReadable || selected.audioFiles.isEmpty || appState.isAnalyzingLibraryTrack)
                 .help("Analyze every track in this crate that has no current analysis, one at a time")
@@ -1079,20 +1079,3 @@ private struct CompatibilityBadges: View {
     }
 }
 
-/// Subtle pointer hover fill so trackpad users can target rows before clicking.
-private struct HoverHighlight: ViewModifier {
-    let cornerRadius: CGFloat
-    @State private var isHovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .background(
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .fill(Color.primary.opacity(isHovered ? 0.05 : 0))
-                    .allowsHitTesting(false)
-            )
-            .onHover { isHovered = $0 }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
-    }
-}

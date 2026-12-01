@@ -29,7 +29,7 @@ struct LibrarySearchField: View {
                         .font(.system(size: 11))
                         .foregroundColor(DJTheme.textMuted)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StudioPressableStyle(hoverFill: true))
                 .accessibilityLabel("Clear search")
             }
         }
@@ -136,6 +136,7 @@ private struct LibrarySearchRow: View {
             UpNextToggleButton(appState: appState, relativePath: path)
         }
         .padding(.horizontal, 6)
+        .modifier(HoverHighlight(cornerRadius: DJTheme.controlRadius))
         .background(isSelected ? DJTheme.deckA.opacity(0.1) : Color.clear)
         .cornerRadius(DJTheme.controlRadius)
         .focusEffectDisabled()

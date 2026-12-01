@@ -75,14 +75,20 @@ public enum DJTheme {
 
 /// Tactile button style providing responsive scale feedback on press (Emil Kowalski / Apple Design).
 public struct StudioPressableStyle: ButtonStyle {
-    public init() {}
+    /// Buttons with no background of their own get a faint hover fill; brightness alone barely shows on bare text.
+    let hoverFill: Bool
+
+    public init(hoverFill: Bool = false) {
+        self.hoverFill = hoverFill
+    }
 
     public func makeBody(configuration: Configuration) -> some View {
-        StudioPressableBody(configuration: configuration)
+        StudioPressableBody(configuration: configuration, hoverFill: hoverFill)
     }
 
     private struct StudioPressableBody: View {
         let configuration: Configuration
+        let hoverFill: Bool
         @State private var isHovered = false
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.isEnabled) private var isEnabled
@@ -92,11 +98,33 @@ public struct StudioPressableStyle: ButtonStyle {
             // Brightness follows the button's own shape (circles, chips, capsules); an overlay would not.
             configuration.label
                 .brightness(isEnabled && isHovered ? (colorScheme == .dark ? 0.08 : -0.05) : 0)
+                .background(
+                    RoundedRectangle(cornerRadius: DJTheme.controlRadius)
+                        .fill(Color.primary.opacity(hoverFill && isEnabled && isHovered ? 0.07 : 0))
+                )
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1.0)
                 .animation(.easeOut(duration: 0.10), value: configuration.isPressed)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
                 .onHover { isHovered = isEnabled && $0 }
                 .onChange(of: isEnabled) { isHovered = false } // A disabled button may miss the pointer leaving.
         }
+    }
+}
+
+/// Subtle pointer hover fill so trackpad users can target rows before clicking.
+struct HoverHighlight: ViewModifier {
+    let cornerRadius: CGFloat
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(Color.primary.opacity(isHovered ? 0.05 : 0))
+                    .allowsHitTesting(false)
+            )
+            .onHover { isHovered = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
     }
 }

@@ -97,7 +97,7 @@ public struct WaveformEditorView: View {
                     .frame(minHeight: DJTheme.minTouchTarget)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(StudioPressableStyle())
+                .buttonStyle(StudioPressableStyle(hoverFill: true))
                 .disabled(onRetryAnalysis == nil)
                 .help(reason) // The system's own wording stays reachable without alarming the room.
                 .accessibilityHint(reason)
@@ -198,7 +198,7 @@ public struct WaveformEditorView: View {
                             // Octave fix for half/double-time reads; saved as a manual override.
                             ForEach([(0.5, "×½"), (2.0, "×2")], id: \.0) { factor, label in
                                 Button(label) { model.scaleBPM(by: factor) }
-                                    .buttonStyle(.borderless)
+                                    .buttonStyle(StudioPressableStyle(hoverFill: true))
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundColor(DJTheme.textSecondary)
                                     .help(factor < 1 ? "Halve tempo (track was read at double time)" : "Double tempo (track was read at half time)")
@@ -384,7 +384,7 @@ public struct WaveformEditorView: View {
                             .font(.system(size: 20))
                             .foregroundColor(DJTheme.textMuted)
                         Text("No track active in waveform editor")
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundColor(DJTheme.textSecondary)
                         Text("Select a track from library to inspect waveform, beat grid, and cues.")
                             .font(.system(size: 10))
@@ -743,7 +743,7 @@ public struct WaveformEditorView: View {
                                     .foregroundColor(isSelected ? cue.color : DJTheme.textSecondary)
 
                                 Text(formatTime(cueTime))
-                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .font(.system(size: 10, weight: .semibold))
                                     .monospacedDigit()
                                     .foregroundColor(DJTheme.textPrimary)
                             }
@@ -757,7 +757,7 @@ public struct WaveformEditorView: View {
                                 .stroke(isSelected ? cue.color : DJTheme.border.opacity(0.6), lineWidth: 1)
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(StudioPressableStyle())
                     .help("Audition cue position for \(cue.displayName)")
                 }
 
@@ -779,7 +779,7 @@ public struct WaveformEditorView: View {
                         .padding(.vertical, 2)
                         .background(DJTheme.cardHeader)
                         .cornerRadius(DJTheme.chipRadius)
-                        .buttonStyle(.plain)
+                        .buttonStyle(StudioPressableStyle())
 
                         Button("+50ms") {
                             model.nudgeCue(selected, deltaSeconds: 0.050)
@@ -790,7 +790,7 @@ public struct WaveformEditorView: View {
                         .padding(.vertical, 2)
                         .background(DJTheme.cardHeader)
                         .cornerRadius(DJTheme.chipRadius)
-                        .buttonStyle(.plain)
+                        .buttonStyle(StudioPressableStyle())
                     }
                 }
             } else if let selected = selectedTrackPath {

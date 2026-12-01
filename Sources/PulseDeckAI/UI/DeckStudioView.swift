@@ -706,5 +706,5 @@ struct LibraryDeckLoadButton: View {
         .accessibilityIdentifier("deckLoadButton-\(deck.rawValue)")
     }
 
-    var body: some View { button.buttonStyle(StudioPressableStyle()) }
+    var body: some View { button.buttonStyle(StudioPressableStyle(hoverFill: true)) }
 }

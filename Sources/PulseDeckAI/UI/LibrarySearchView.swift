@@ -28,8 +28,10 @@ struct LibrarySearchField: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 11))
                         .foregroundColor(DJTheme.textMuted)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StudioPressableStyle(hoverFill: true))
                 .accessibilityLabel("Clear search")
             }
         }
@@ -136,6 +138,7 @@ private struct LibrarySearchRow: View {
             UpNextToggleButton(appState: appState, relativePath: path)
         }
         .padding(.horizontal, 6)
+        .modifier(HoverHighlight(cornerRadius: DJTheme.controlRadius))
         .background(isSelected ? DJTheme.deckA.opacity(0.1) : Color.clear)
         .cornerRadius(DJTheme.controlRadius)
         .focusEffectDisabled()

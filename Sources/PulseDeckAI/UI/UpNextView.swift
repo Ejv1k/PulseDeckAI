@@ -73,7 +73,7 @@ struct UpNextView: View {
                         .frame(width: 18, height: 18)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StudioPressableStyle(hoverFill: true))
                 .help("Clashes in key or tempo with the track before it. Click to insert a bridge track that fits both.")
                 .accessibilityLabel("Insert a bridge track before \(title)")
             }
@@ -92,7 +92,7 @@ struct UpNextView: View {
                     .frame(width: 18, height: 18)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StudioPressableStyle(hoverFill: true))
             .accessibilityLabel("Remove \(title) from Up Next")
         }
         .frame(minHeight: 26)
@@ -116,7 +116,7 @@ struct UpNextToggleButton: View {
                 .frame(width: 32, height: DJTheme.minTouchTarget)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(StudioPressableStyle())
+        .buttonStyle(StudioPressableStyle(hoverFill: true))
         .help(isQueued ? "In Up Next — click to remove" : "Add to Up Next (right-click for Play Next)")
         .accessibilityLabel(isQueued ? "Remove from Up Next" : "Add to Up Next")
         .accessibilityIdentifier("upNextToggle-\(relativePath)")

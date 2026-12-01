@@ -650,7 +650,7 @@ struct MasterSafetyLockButton: View {
 
     var body: some View {
         button
-            .buttonStyle(StudioPressableStyle())
+            .buttonStyle(StudioPressableStyle(hoverFill: true))
             .accessibilityLabel("Master Safety Lock")
             .accessibilityValue(appState.isMasterSafetyLockEnabled ? "On" : "Off")
             .help("Protect on-air deck transport. Shift+Space confirms one pause on the focused deck without unlocking.")

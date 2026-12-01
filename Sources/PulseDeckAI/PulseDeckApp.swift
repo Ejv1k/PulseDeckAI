@@ -153,8 +153,12 @@ public struct PulseDeckApp: App {
                 ForEach([DeckIdentifier.deckA, .deckB], id: \.self) { deck in
                     let name = deck == .deckA ? "Deck A" : "Deck B"
                     let playing = deck == .deckA ? appState.isDeckAPlaying : appState.isDeckBPlaying
-                    Button(playing ? "Pause \(name)" : "Play \(name)") { appState.toggleDeckPlay(deck: deck) }
-                        .disabled((deck == .deckA ? appState.deckATrack : appState.deckBTrack) == nil)
+                    // Same as the deck's own button: focus follows, and automation owns transport while mixing.
+                    Button(playing ? "Pause \(name)" : "Play \(name)") {
+                        appState.focusMasterDeck(deck)
+                        appState.toggleDeckPlay(deck: deck)
+                    }
+                    .disabled((deck == .deckA ? appState.deckATrack : appState.deckBTrack) == nil || appState.isTransitionBusy)
                 }
                 Divider()
                 Button("Mix Now") { Task { await appState.executeTransition() } }

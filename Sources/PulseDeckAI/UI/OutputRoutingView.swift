@@ -149,6 +149,8 @@ public struct OutputRoutingView: View {
             if isFallback {
                 Text("Fallback")
                     .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
                     .background(DJTheme.cue.opacity(0.18))
@@ -163,6 +165,8 @@ public struct OutputRoutingView: View {
             if descriptor?.isBluetooth == true {
                 Text("BT")
                     .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
                     .background(DJTheme.textAccent.opacity(0.2))

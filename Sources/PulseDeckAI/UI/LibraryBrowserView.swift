@@ -156,6 +156,7 @@ public struct LibraryBrowserView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(selected.title)
                                 .font(.system(size: 13, weight: .bold))
+                                .lineLimit(1)
                                 .foregroundColor(DJTheme.textPrimary)
                                 .help(selected.folderName)
                         }
@@ -1066,6 +1067,8 @@ private struct CompatibilityBadges: View {
     private func chip(_ text: String, colour: Color) -> some View {
         Text(text)
             .font(.system(size: 10, weight: .bold))
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(colour.opacity(0.2))

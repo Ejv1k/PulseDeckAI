@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import PulseDeckCore
 
 /// Production SwiftUI Waveform Editor for Phase 3A.
@@ -557,7 +558,10 @@ public struct WaveformEditorView: View {
         isHovered: Bool,
         isSelected: Bool
     ) -> some View {
-        let badgeHalfWidth: CGFloat = 28
+        // Measured, not fixed: the pill must stay inside the canvas and its hit shape must cover it.
+        let pillText = "\(cue.shortLabel) \(formatTime(cueTime))" as NSString
+        let pillWidth = pillText.size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .bold)]).width + 8
+        let badgeHalfWidth = ceil(pillWidth / 2) + 1
         let clampedBadgeX = min(max(x, badgeHalfWidth + 2), max(badgeHalfWidth + 2, width - badgeHalfWidth - 2))
         let badgeOffsetX = clampedBadgeX - x
 

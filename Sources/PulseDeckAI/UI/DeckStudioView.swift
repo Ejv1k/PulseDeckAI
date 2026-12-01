@@ -170,6 +170,8 @@ public struct DeckStudioView: View {
                             if track.analyzerVersion == "unanalysed-playback" {
                                 Text("Not analyzed")
                                     .font(.system(size: 10, weight: .medium))
+                                    .lineLimit(1)
+                                    .fixedSize()
                                     .foregroundColor(DJTheme.textMuted)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 1)

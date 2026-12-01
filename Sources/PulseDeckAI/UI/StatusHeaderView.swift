@@ -35,7 +35,8 @@ private struct LibraryToolbarActions: View {
         .help(appState.libraryLocationUnavailableReason ?? "Choose library root folder containing crates")
 
         Button(action: rescanLibrary) {
-            Label(appState.isScanning ? "Scanning…" : "Rescan", systemImage: "arrow.clockwise")
+            // The toolbar shows the icon; this text is what VoiceOver and the overflow menu read.
+            Label(appState.isScanning ? "Scanning Library…" : "Rescan Library", systemImage: "arrow.clockwise")
         }
         .disabled(appState.isScanning)
         .help("Rescan the library for new tracks")
@@ -53,6 +54,7 @@ private struct LibraryStatusChip: View {
                 Text(resolved.lastPathComponent)
                     .fontWeight(.semibold)
                     .foregroundStyle(.primary)
+                    .layoutPriority(1)
             } else {
                 Text("\(appState.libraryRootURL.lastPathComponent) (Unresolved)")
                     .fontWeight(.semibold)
@@ -60,19 +62,24 @@ private struct LibraryStatusChip: View {
             }
             Text("·").foregroundStyle(.tertiary)
             if let error = appState.libraryLocationError {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundColor(DJTheme.statusWarning)
+                // Icon and text spelled out: toolbar labels may show as icon only.
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                    Text(error).truncationMode(.tail)
+                }
+                .foregroundColor(DJTheme.statusWarning)
             } else {
-                Text(appState.statusMessage).foregroundStyle(.secondary)
+                Text(appState.statusMessage).foregroundStyle(.secondary).truncationMode(.tail)
             }
         }
         .font(.callout)
         .lineLimit(1)
         .truncationMode(.middle)
         .frame(maxWidth: 520)
-        .help(appState.libraryLocationError
-            ?? appState.resolvedLibraryRootURL?.standardizedFileURL.path
-            ?? "Unresolved library path: \(appState.libraryRootURL.standardizedFileURL.path). Use Open Library… to choose a folder.")
+        .help([appState.libraryLocationError,
+               appState.resolvedLibraryRootURL?.standardizedFileURL.path
+                   ?? "Unresolved library path: \(appState.libraryRootURL.standardizedFileURL.path). Use Open Library… to choose a folder.",
+               appState.statusMessage].compactMap { $0 }.joined(separator: "\n"))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
@@ -80,6 +87,7 @@ private struct LibraryStatusChip: View {
     private var accessibilityText: String {
         let path = appState.libraryRootURL.standardizedFileURL.path
         let library = appState.resolvedLibraryRootURL != nil ? "Library directory: \(path)" : "Unresolved library directory: \(path)"
-        return "\(library). Status: \(appState.libraryLocationError ?? appState.statusMessage)"
+        let problem = appState.libraryLocationError.map { " Problem: \($0)." } ?? ""
+        return "\(library).\(problem) Status: \(appState.statusMessage)"
     }
 }

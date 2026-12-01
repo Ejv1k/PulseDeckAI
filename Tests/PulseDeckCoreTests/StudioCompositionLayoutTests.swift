@@ -652,7 +652,7 @@ final class StudioCompositionLayoutTests: XCTestCase {
         // 5. Audition Beat Step button interactive height >= 28pt and hit-testable at target margins
         let beatStepBtn = Button(action: {}) {
             Text("-4b")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .padding(.horizontal, 6)
                 .frame(minHeight: DJTheme.minTouchTarget)
                 .contentShape(Rectangle())

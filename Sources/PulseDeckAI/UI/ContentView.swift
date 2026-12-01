@@ -11,9 +11,6 @@ public struct ContentView: View {
     public var body: some View {
         ScrollView(.vertical) {
             VStack(spacing: 6) {
-                // Top Branding & Library Status Ribbon
-                StatusHeaderView(appState: appState, projectorViewModel: projectorViewModel)
-
                 // Master & Cue Hardware Output Device Binding
                 OutputRoutingView(appState: appState)
 
@@ -41,6 +38,7 @@ public struct ContentView: View {
             .frame(maxWidth: .infinity)
         }
         .background(DJTheme.background.ignoresSafeArea())
+        .toolbar { StatusHeaderView(appState: appState, projectorViewModel: projectorViewModel) }
         .onKeyPress(phases: [.down, .repeat]) { press in
             SoundboardKeyboardRouter.handleKeyPress(press, appState: appState)
         }

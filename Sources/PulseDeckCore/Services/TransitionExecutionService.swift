@@ -621,7 +621,8 @@ public actor TransitionExecutionService {
 
             setCutStartIfDue(plan: plan, position: pos)
             var duePosition = pos
-            if isCutStartSet {
+            // A track that ends right at the cut has no clock left to wait for.
+            if isCutStartSet, pos < trackDuration(for: plan.outgoingDeck) - 0.001 {
                 duePosition = max(pos - Self.faderDelay * Double(liveOutRate), sm.lastPositionSeconds ?? -.infinity)
             }
             var dueCommands = try sm.advance(to: duePosition)

@@ -155,7 +155,7 @@ public struct NativeRhythmTrackAnalyzer: Sendable {
         // The 50.0 to 220.0 BPM tempo range matches the supported native rhythm estimation domain.
         // Out-of-domain tempi trigger InsufficientBeats without silent octave correction,
         // preserving any previously stored valid analysis in the application cache.
-        let beats = rhythmAnalysis.beats.map { $0 + hitOffset }.filter { $0.isFinite && $0 >= 0.0 && $0 <= duration }
+        let beats = rhythmAnalysis.beats.map { $0 >= 0 ? max(0, $0 + hitOffset) : $0 }.filter { $0.isFinite && $0 >= 0.0 && $0 <= duration }
         guard beats.count >= 2 else {
             throw NativeRhythmAnalysisError.insufficientBeats("Detected \(beats.count) beats; minimum 2 required for tempo estimation.")
         }
@@ -205,7 +205,7 @@ public struct NativeRhythmTrackAnalyzer: Sendable {
         let rawScore = regularity * coverage * 0.85
         let confidence = min(0.85, max(0.10, rawScore))
 
-        let downbeats = rhythmAnalysis.downbeats.map { $0 + hitOffset }.filter { $0.isFinite && $0 >= 0.0 && $0 <= duration }
+        let downbeats = rhythmAnalysis.downbeats.map { $0 >= 0 ? max(0, $0 + hitOffset) : $0 }.filter { $0.isFinite && $0 >= 0.0 && $0 <= duration }
         let gridBeats = Self.downbeatAlignedBeats(beats: beats, downbeats: downbeats)
         let beatGrid = BeatGrid(
             firstBeatOffsetSeconds: gridBeats.first ?? 0.0,

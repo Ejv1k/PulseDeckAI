@@ -358,8 +358,12 @@ public struct TransitionPlanner: Sendable {
         let outgoingShift = Self.beatShift(outgoing.beatGrid, at: quantizedStart, span: totalDuration)
         let incomingShift = Self.beatShift(incoming.beatGrid, at: incomingDownbeat, span: totalDuration * relativeRate)
         let shiftedSeek = incomingDownbeat + incomingShift - outgoingShift * relativeRate
+        // Counted, not bars * 4: a 3/4 bar holds three beats.
+        let mixBeats = outgoing.beatGrid.beatTimestamps.filter {
+            $0 >= quantizedStart - 0.001 && $0 < quantizedStart + totalDuration - beatInterval / 2
+        }.count
         let steps = abs(foldFactor - 1) < 0.001 ? Self.tempoSteps(outgoing: outgoing.beatGrid, at: quantizedStart, incoming: incoming.beatGrid,
-                                                      at: incomingDownbeat, beats: bars * 4, meanRate: relativeRate) : nil
+                                                      at: incomingDownbeat, beats: mixBeats, meanRate: relativeRate, outgoingRate: Double(request.outgoingPlaybackRate)) : nil
         let plannedSeek = steps?.seek ?? shiftedSeek
         let incomingSeekPos = plannedSeek >= Self.earliestSeek(incoming) ? plannedSeek : incomingDownbeat
         guard rate.isFinite && rate >= 0.5 && rate <= 2.0 else {
@@ -540,7 +544,7 @@ public struct TransitionPlanner: Sendable {
     /// the incoming speed (relative to the outgoing one) for every 8 beats, so both tracks reach each of those
     /// beats together. Nil when a beat is missing or extra in either track: counting them would then go wrong.
     static func tempoSteps(outgoing: BeatGrid, at outStart: Double, incoming: BeatGrid, at inStart: Double, beats count: Int,
-                           meanRate: Double) -> (seek: Double, rates: [(offset: Double, rate: Double)])? {
+                           meanRate: Double, outgoingRate: Double) -> (seek: Double, rates: [(offset: Double, rate: Double)])? {
         func places(_ grid: BeatGrid, _ start: Double) -> [Double]? {
             let beats = grid.beatTimestamps
             guard let first = beats.firstIndex(where: { abs($0 - start) <= 0.001 }), first + count < beats.count else { return nil }
@@ -562,11 +566,11 @@ public struct TransitionPlanner: Sendable {
                 return meanY + (Double(center) - meanX) * slope
             }
         }
-        guard let out = places(outgoing, outStart), let into = places(incoming, inStart) else { return nil }
+        guard count >= 8, count % 8 == 0, let out = places(outgoing, outStart), let into = places(incoming, inStart) else { return nil }
         let rates = (0..<(out.count - 1)).map { index in
             (offset: index == 0 ? 0 : out[index] - outStart, rate: (into[index + 1] - into[index]) / (out[index + 1] - out[index]))
         }
-        guard rates.allSatisfy({ abs($0.rate / meanRate - 1) < 0.06 && abs($0.rate - 1) <= 0.1 }) else { return nil }
+        guard rates.allSatisfy({ abs($0.rate / meanRate - 1) < 0.06 && abs($0.rate * outgoingRate - 1) <= 0.1 }) else { return nil }
         return (into[0] - (out[0] - outStart) * rates[0].rate, rates)
     }
 

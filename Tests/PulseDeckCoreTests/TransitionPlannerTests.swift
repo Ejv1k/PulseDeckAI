@@ -897,6 +897,19 @@ final class TransitionPlannerTests: XCTestCase {
         }
     }
 
+    func testTempoStepsStayInsideAThreeFourMix() throws {
+        let beats = (0..<480).map { Double($0) * 0.5 }
+        let waltz = BeatGrid(firstBeatOffsetSeconds: 0, beatIntervalSeconds: 0.5, beatTimestamps: beats,
+                             downbeatTimestamps: stride(from: 0, to: 480, by: 3).map { beats[$0] })
+        for bars in [8, 16] {
+            let plan = try TransitionPlanner().plan(TransitionRequest(
+                outgoingTrack: makeTrack(deck: .deckA, startTrim: 9, mixOut: 150, beatGrid: waltz),
+                incomingTrack: makeTrack(deck: .deckB, startTrim: 9, beatGrid: waltz), style: .beatSyncedBassSwap(bars: bars)))
+            XCTAssertEqual(plan.durationSeconds, Double(bars) * 1.5, accuracy: 0.001)
+            XCTAssertEqual(incomingRates(plan).map(\.offset), stride(from: 0, to: plan.durationSeconds, by: 4).map { $0 })
+        }
+    }
+
     func testBassSwapSkipsStrayIntroBeatsUnlessTheCueWasSetByHand() throws {
         // Two stray, uneven bars, then a steady beat from 14 s.
         var beats: [Double] = [10, 10.7, 11.1, 11.6, 12.0, 12.8, 13.1, 13.7]

@@ -23,13 +23,13 @@ final class TransitionStudioIntegrationTests: XCTestCase {
     }
 
     @MainActor
-    private func prepareStudio(startTrimCueA: Double = 0, bpmB: Double = 120, analyzedExtras: [String] = []) throws {
+    private func prepareStudio(startTrimCueA: Double = 0, bpmB: Double = 120, secondsOfB: Double = 30, analyzedExtras: [String] = []) throws {
         fixtureRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: fixtureRoot, withIntermediateDirectories: true)
         let trackA = fixtureRoot.appendingPathComponent("deck-a.wav")
         let trackB = fixtureRoot.appendingPathComponent("deck-b.wav")
         try createAudioFile(at: trackA, duration: 30)
-        try createAudioFile(at: trackB, duration: 30)
+        try createAudioFile(at: trackB, duration: secondsOfB)
 
         let hardware = MockAudioHardware()
         hardware.addDevice(
@@ -612,6 +612,61 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         XCTAssertFalse(appState.isDeckAPlaying || appState.isDeckBPlaying, "A pause by the DJ stays a pause")
         await appState.toggleKeepMixing()
         XCTAssertFalse(appState.keepsMixing)
+    }
+
+    @MainActor
+    func testKeepMixingSurvivesAMixThatFailsToStart() async throws {
+        try prepareStudio(secondsOfB: 20) // The saved analysis says 30 s, so the player refuses the mix.
+        nonisolated(unsafe) var finish: (() -> Void)?
+        coordinator.deckAGraph.segmentCompletionObserverForTesting = { role, completion in
+            if role == .master { finish = completion }
+        }
+        appState.selectedTrackPath = "deck-a.wav"
+        appState.loadSelectedTrackIntoDeck(deck: .deckA)
+        await appState.waitForPendingDeckLoad(deck: .deckA)
+        appState.addToUpNext("deck-b.wav")
+        appState.toggleDeckPlay(deck: .deckA)
+        await appState.toggleKeepMixing()
+        let failed = ContinuousClock.now.advanced(by: .seconds(8))
+        while appState.transitionErrorMessage == nil, ContinuousClock.now < failed { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotNil(appState.transitionErrorMessage)
+        XCTAssertTrue(appState.keepsMixing)
+
+        try XCTUnwrap(finish)()
+        appState.settleDecksThatPlayedToTheEnd()
+        appState.settleDecksThatPlayedToTheEnd()
+        let started = ContinuousClock.now.advanced(by: .seconds(3))
+        while !appState.isDeckBPlaying, ContinuousClock.now < started { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(appState.isDeckBPlaying, "The next song starts anyway")
+        await appState.toggleKeepMixing()
+    }
+
+    @MainActor
+    func testKeepMixingLeavesAPausedSongUntilTheMixIsNear() async throws {
+        try prepareStudio(analyzedExtras: ["deck-c.wav"])
+        appState.setMasterSafetyLockEnabled(false)
+        for (path, deck) in [("deck-a.wav", DeckIdentifier.deckA), ("deck-b.wav", .deckB)] {
+            appState.selectedTrackPath = path
+            appState.loadSelectedTrackIntoDeck(deck: deck)
+            await appState.waitForPendingDeckLoad(deck: deck)
+        }
+        appState.addToUpNext("deck-c.wav")
+        appState.toggleDeckPlay(deck: .deckB)
+        appState.toggleDeckPlay(deck: .deckB) // Started by mistake.
+        appState.toggleDeckPlay(deck: .deckA)
+        XCTAssertFalse(appState.isDeckBPlaying)
+        appState.keepMixingLead = 5 // The cue is 10 s away.
+        await appState.toggleKeepMixing()
+        try await Task.sleep(for: .milliseconds(1200))
+        XCTAssertEqual(appState.deckBTrack?.relativePath, "deck-b.wav", "The DJ may still want it")
+
+        appState.keepMixingLead = 20
+        let armed = ContinuousClock.now.advanced(by: .seconds(8))
+        while !appState.isAutoPilotArmed, ContinuousClock.now < armed { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(appState.isAutoPilotArmed)
+        XCTAssertEqual(appState.deckBTrack?.relativePath, "deck-c.wav", "Close to the cue the queue goes on")
+        await appState.toggleKeepMixing()
+        XCTAssertFalse(appState.isAutoPilotArmed)
     }
 
     @MainActor

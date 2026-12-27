@@ -1905,7 +1905,7 @@ public final class AppState: ObservableObject {
 
     /// How long before the cue the next mix is set. Until then the tempo can return to the original,
     /// and the DJ can still swap the song.
-    private static let keepMixingLead = 20.0
+    var keepMixingLead = 20.0 // Tests shorten it.
 
     public func toggleKeepMixing() async {
         guard !keepsMixing else {
@@ -1956,11 +1956,11 @@ public final class AppState: ObservableObject {
         guard hasNewSong(on: free) else {
             // A song the DJ started and paused may still be wanted; it makes room only when the mix is near.
             let isDone = freePath == nil || freePath == finishedTracks[free]
-            if !upNext.isEmpty, isDone || (secondsToCue ?? .infinity) <= Self.keepMixingLead { loadUpNext(into: free) }
+            if !upNext.isEmpty, isDone || (secondsToCue ?? .infinity) <= keepMixingLead { loadUpNext(into: free) }
             return
         }
         let pair = [(playing == .deckA ? deckATrack : deckBTrack)?.relativePath, freePath]
-        guard let secondsToCue, secondsToCue <= Self.keepMixingLead, pair != failedMix else { return }
+        guard let secondsToCue, secondsToCue <= keepMixingLead, pair != failedMix else { return }
         // The DJ's style first; two songs it can't join get one that can.
         let waits = secondsToCue > 0.5
         guard let style = keepMixingStyles.first(where: { readinessMessage(autoPilot: waits, style: $0) == nil }) else { return }

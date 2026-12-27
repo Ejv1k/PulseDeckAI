@@ -73,9 +73,9 @@ public struct DeckStudioView: View {
     }
 
     /// Large clock: "-2:31" left once the track has started (playing or paused), the length before that.
-    private func deckClock(track: TrackCacheEntry, playhead: Double, isPlaying: Bool) -> some View {
+    private func deckClock(track: TrackCacheEntry, playhead: Double, isPlaying: Bool, rate: Double) -> some View {
         let started = isPlaying || playhead > 0.5
-        let seconds = Int(max(0, started ? track.duration - playhead : track.duration).rounded(.up))
+        let seconds = Int((max(0, started ? track.duration - playhead : track.duration) / rate).rounded(.up))
         let clock = String(format: "%d:%02d", seconds / 60, seconds % 60)
         return Text((started ? "-" : "") + clock)
             .font(.system(size: 22, weight: .semibold))
@@ -126,6 +126,8 @@ public struct DeckStudioView: View {
                         .lineLimit(1)
                 }
 
+                if track != nil { autoGainBadge(deck: deck).lineLimit(1) }
+
                 Spacer()
 
                 LibraryDeckLoadButton(appState: appState, deck: deck, title: title, color: color)
@@ -152,12 +154,7 @@ public struct DeckStudioView: View {
                             .fixedSize(horizontal: false, vertical: true)
 
                         HStack(spacing: 8) {
-                            if track.bpm > 0 {
-                                Text(track.tempoLabel)
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .monospacedDigit()
-                                    .foregroundColor(color)
-                            }
+                            DeckTempoControl(appState: appState, deck: deck, title: title, track: track, color: color)
 
                             if !track.musicalKey.isEmpty, track.musicalKey.caseInsensitiveCompare("Unknown") != .orderedSame {
                                 Text(track.musicalKey)
@@ -176,14 +173,12 @@ public struct DeckStudioView: View {
                                     .overlay(Capsule().stroke(DJTheme.border, lineWidth: 1))
                                     .help("Analyze this track for BPM, key, waveform and cues")
                             }
-
-                            autoGainBadge(deck: deck)
                         }
 
                         DeckPlayheadReader(isPlaying: isPlaying, playhead: { appState.deckPlayheadSeconds(deck) ?? 0 }) { playhead in
                             // Readable from a step away: time left while playing, length when stopped.
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                deckClock(track: track, playhead: playhead, isPlaying: isPlaying)
+                                deckClock(track: track, playhead: playhead, isPlaying: isPlaying, rate: Double(appState.deckRate(deck)))
                                 if isPlaying { mixCountdown(track: track, playhead: playhead) }
                             }
 

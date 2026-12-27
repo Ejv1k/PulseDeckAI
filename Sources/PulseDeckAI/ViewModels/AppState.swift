@@ -168,6 +168,9 @@ public final class AppState: ObservableObject {
     /// Channel EQ per deck as the DJ set it (or as automation left it after a transition).
     @Published public private(set) var deckAEQ = EQ3BandParameters()
     @Published public private(set) var deckBEQ = EQ3BandParameters()
+    /// Playback speed of each deck, 1 = as recorded. Mixes change it too.
+    @Published public private(set) var deckARate: Float = 1
+    @Published public private(set) var deckBRate: Float = 1
     @Published public private(set) var isAutoPilotArmed: Bool = false
     @Published public private(set) var transitionErrorMessage: String?
     /// Tracks lined up to play next, as library-relative paths. A track leaves the list once it loads into a deck.
@@ -1000,6 +1003,7 @@ public final class AppState: ObservableObject {
         deckAnalysisValidationIDs[deck] = nil
         deckLoadedSourceIdentities[deck] = load.identity
         loggedDecks.remove(deck)
+        if deck == .deckA { deckARate = 1 } else { deckBRate = 1 }
         measureLoudness(deck: deck, file: file)
         if deck == .deckA { deckATrack = entry } else { deckBTrack = entry }
         // Success needs no banner: the deck shows the title. Only failures and pending work speak up.
@@ -1395,6 +1399,36 @@ public final class AppState: ObservableObject {
         return true
     }
 
+    // MARK: - Tempo
+
+    /// Furthest manual change; beyond it the time stretching becomes audible.
+    static let tempoRange: ClosedRange<Float> = 0.92...1.08
+
+    public func deckRate(_ deck: DeckIdentifier) -> Float { deck == .deckA ? deckARate : deckBRate }
+
+    /// Changes the speed without the key. Refused while a mix is set or running: the mix is timed to this tempo.
+    @discardableResult
+    public func setDeckRate(_ rate: Float, deck: DeckIdentifier) -> Bool {
+        guard rate.isFinite, !isTransitionBusy, pendingSafetyLockAutomationCommands == 0,
+              let coordinator = audioCoordinator else { return false }
+        let target = TimePitchParameters.playableRate(min(max(rate, Self.tempoRange.lowerBound), Self.tempoRange.upperBound))
+        let gate = coordinator.transitionExecutionService.automationGate
+        let applied = coordinator.monitor.performOnControlQueue { () -> Bool in
+            let graph = deck == .deckA ? coordinator.deckAGraph : coordinator.deckBGraph
+            guard !gate.isActive, graph.loadedTrackURL != nil else { return false }
+            graph.timePitchParameters.rate = target
+            return true
+        }
+        guard applied else { return false }
+        if deck == .deckA { deckARate = target } else { deckBRate = target }
+        return true
+    }
+
+    /// One press of the tempo buttons: the smallest change the player can make, 0.2 %.
+    public func nudgeDeckRate(_ deck: DeckIdentifier, steps: Int) {
+        setDeckRate(deckRate(deck) + Float(steps) * TimePitchParameters.rateStep, deck: deck)
+    }
+
     /// Sets the pre-fader listen (PFL) cue routing for the specified deck.
     public func setDeckCueActive(deck: DeckIdentifier, active: Bool) {
         guard let coordinator = self.audioCoordinator else {
@@ -1747,6 +1781,12 @@ public final class AppState: ObservableObject {
             // Transition automation moves the EQ; the knobs must show where it left them.
             assign(\.deckAEQ, coordinator.deckAGraph.eqParameters)
             assign(\.deckBEQ, coordinator.deckBGraph.eqParameters)
+            // A running mix switches between two neighbouring tempo steps; the BPM on screen must not flicker with it.
+            let shownStep = isTransitionBusy ? TimePitchParameters.rateStep : 0
+            for (path, graph) in [(\AppState.deckARate, coordinator.deckAGraph), (\AppState.deckBRate, coordinator.deckBGraph)] {
+                let rate = graph.timePitchParameters.rate
+                if abs(rate - self[keyPath: path]) > shownStep { self[keyPath: path] = rate }
+            }
             assign(\.crossfaderPosition, coordinator.crossfaderPosition)
         }
     }

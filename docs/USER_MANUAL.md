@@ -153,7 +153,8 @@ PulseDeck AI **never** requests or opens an audio input channel (`engine.inputNo
   * **`TALKOVER` Button:** Toggles Master Talkover ducking (-16.5 dB attenuation + vocal pocket EQ, also bound to `T` hotkey).
 * **Backend-Only DSP Architecture (Under the Hood):**
   * The CoreAudio audio graph architecture implements real-time 3-band isolator EQs (Low Shelf 250 Hz, Mid 1200 Hz, High Shelf 3500 Hz), dual-pole resonant sweep filters (LPF/HPF), and AVAudioUnitTimePitch stretching within the backend audio pipeline (`DeckAudioGraph`).
-  * In the shipped UI shell, these DSP capabilities are automated via transition macros and audio graph processing rather than manual on-screen channel-strip knobs or tempo faders.
+  * In the shipped UI shell, these DSP capabilities are automated via transition macros and audio graph processing rather than manual on-screen filter knobs. Each deck has its own HI / MID / LOW faders and tempo buttons.
+  * **Tempo:** **−** and **+** beside the BPM change the speed by 0.2 % (hold to keep going, up to 8 % either way). The key stays the same. Click the number to return to the original tempo. The buttons rest while a mix is set or running, and the next song loaded starts at its own tempo.
 
 ### 3.5 Interactive Canvas Waveforms & Cue Editing
 PulseDeck AI mounts **one shared waveform editor** (`WaveformEditorView`) directly below the deck studio, bound to the currently selected track in the library or active deck model, providing full 60 FPS multi-band timeline visualization and cue editing:

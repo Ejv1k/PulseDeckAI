@@ -627,6 +627,20 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         let service = coordinator.transitionExecutionService
         let start = coordinator.deckAGraph.currentMasterPlayheadSeconds()
         let target = 120.0 / 122.0
+        for deck in [DeckIdentifier.deckA, .deckB] { await appState.waitForPendingLoudness(deck: deck) }
+        try await Task.sleep(for: .milliseconds(150)) // The start of the mix is on screen.
+        var windowRedraws = 0, progress: Set<Double> = []
+        let window = appState.objectWillChange.sink { windowRedraws += 1 }
+        let levels = appState.mixLevels.$progress.dropFirst().sink { progress.insert($0) }
+        for step in 1...4 {
+            _ = try await service.advance(to: start + Double(step) * 0.001)
+            try await Task.sleep(for: .milliseconds(120))
+        }
+        window.cancel()
+        levels.cancel()
+        XCTAssertGreaterThan(progress.count, 1, "The progress bar moves")
+        XCTAssertEqual(windowRedraws, 0, "without redrawing the window")
+
         var slip = 0.0, worst = 0.0, rates: Set<Float> = []
         for step in 1...500 { // 10 s in the driver's 20 ms ticks
             let rate = coordinator.deckBGraph.timePitchParameters.rate
@@ -663,6 +677,8 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         appState.toggleDeckPlay(deck: .deckA)
         await appState.executeTransition()
         XCTAssertTrue(appState.isTransitionBusy, appState.transitionErrorMessage ?? "")
+        XCTAssertTrue(appState.isTransitionRunning)
+        XCTAssertEqual(appState.transitionReadinessText, "Mixing into Deck B")
         XCTAssertEqual(coordinator.deckBGraph.timePitchParameters.rate, 1.02, accuracy: 1e-3)
         XCTAssertEqual(appState.deckRate(.deckB), 1.02, accuracy: 1e-3, "The screen follows the mix")
         XCTAssertFalse(appState.setDeckRate(1, deck: .deckA), "The mix owns the tempo")

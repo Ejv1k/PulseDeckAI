@@ -38,6 +38,18 @@ final class ProjectorTests: XCTestCase {
         await consumer.value
     }
 
+    func testLevelBarRedrawsOnlyForAVisibleChange() {
+        let bar = LevelBarView()
+        XCTAssertEqual(bar.accessibilityValue() as? String, "Silent")
+        bar.level = 0.5
+        XCTAssertEqual(bar.drawnLevel, 0.5)
+        bar.level = 0.501
+        XCTAssertEqual(bar.drawnLevel, 0.5, "Less than half a point: nothing to draw")
+        bar.level = 3
+        XCTAssertEqual(bar.drawnLevel, 1, "Never past the end")
+        XCTAssertEqual(bar.accessibilityValue() as? String, "100 percent")
+    }
+
     // MARK: - Helper to construct AudioMeterSnapshot for offline testing
 
     private func makeSnapshot(

@@ -163,11 +163,13 @@ public final class AppState: ObservableObject {
     @Published public var crossfaderPosition: Float = 0.5
     @Published public var transitionMacroStyle: TransitionMacroStyle = .beatSyncedBassSwap
     @Published public var transitionPhraseBars: Int = 8
-    @Published public private(set) var transitionProgress: Double = 0.0
+    let mixLevels = MixLevels()
+    public var transitionProgress: Double { mixLevels.progress }
+    /// The phase of the mix. The progress inside `.inProgress` is not kept up to date; read `transitionProgress`.
     @Published public private(set) var activeTransitionState: TransitionExecutionState = .idle
     /// Channel EQ per deck as the DJ set it (or as automation left it after a transition).
-    @Published public private(set) var deckAEQ = EQ3BandParameters()
-    @Published public private(set) var deckBEQ = EQ3BandParameters()
+    public var deckAEQ: EQ3BandParameters { mixLevels.deckAEQ }
+    public var deckBEQ: EQ3BandParameters { mixLevels.deckBEQ }
     /// Playback speed of each deck, 1 = as recorded. Mixes change it too.
     @Published public private(set) var deckARate: Float = 1
     @Published public private(set) var deckBRate: Float = 1
@@ -281,6 +283,7 @@ public final class AppState: ObservableObject {
         let style = style ?? transitionMacroStyle
         guard let coordinator = audioCoordinator else { return "Audio is not available" }
         guard coordinator.masterAudioEngine.isRunning else { return "Speakers are stopped" }
+        if isTransitionRunning, let outgoing = transitionOutgoingDeck { return "Mixing into \(outgoing == .deckA ? "Deck B" : "Deck A")" }
         guard deckAnalysisValidationTasks.isEmpty else { return "Checking the saved analysis. You can play meanwhile." }
         guard let trackA = trackEntry(for: .deckA), let trackB = trackEntry(for: .deckB) else {
             return deckATrack != nil && deckBTrack != nil
@@ -1414,7 +1417,7 @@ public final class AppState: ObservableObject {
             }) else { return false }
             applied = result
         }
-        if deck == .deckA { deckAEQ = applied } else { deckBEQ = applied }
+        if deck == .deckA { mixLevels.deckAEQ = applied } else { mixLevels.deckBEQ = applied }
         return true
     }
 
@@ -1778,7 +1781,8 @@ public final class AppState: ObservableObject {
         // The service keeps reporting `.completed` until the next transition; act once per generation.
         let completedJustNow = snapshot.state == .completed && snapshot.generation != queueHandledGeneration
         if completedJustNow { queueHandledGeneration = snapshot.generation }
-        assign(\.activeTransitionState, snapshot.state)
+        // The progress inside the state changes on every poll; only a new phase of the mix is news to the window.
+        if case .inProgress = snapshot.state, isTransitionRunning {} else { assign(\.activeTransitionState, snapshot.state) }
         switch snapshot.state {
         case .armed, .inProgress:
             if let outgoing = snapshot.outgoingDeck { transitionOutgoingDeck = outgoing }
@@ -1800,7 +1804,7 @@ public final class AppState: ObservableObject {
             transitionOutgoingDeck = nil
             mixStartedAt = nil
         }
-        assign(\.transitionProgress, min(max(snapshot.progress.isFinite ? snapshot.progress : 0.0, 0.0), 1.0))
+        mixLevels.update(\.progress, min(max(snapshot.progress.isFinite ? snapshot.progress : 0.0, 0.0), 1.0))
         assign(\.isAutoPilotArmed, snapshot.isAutoPilotArmed)
         if let notice = snapshot.autoPilotNotice, !snapshot.isAutoPilotArmed {
             assign(\.transitionErrorMessage, notice)
@@ -1809,8 +1813,8 @@ public final class AppState: ObservableObject {
             assign(\.isDeckAPlaying, coordinator.deckAGraph.isMasterPlaying)
             assign(\.isDeckBPlaying, coordinator.deckBGraph.isMasterPlaying)
             // Transition automation moves the EQ; the knobs must show where it left them.
-            assign(\.deckAEQ, coordinator.deckAGraph.eqParameters)
-            assign(\.deckBEQ, coordinator.deckBGraph.eqParameters)
+            mixLevels.update(\.deckAEQ, coordinator.deckAGraph.eqParameters)
+            mixLevels.update(\.deckBEQ, coordinator.deckBGraph.eqParameters)
             // A running mix switches between two neighbouring tempo steps; the BPM on screen must not flicker with it.
             let shownStep = isTransitionBusy ? TimePitchParameters.rateStep : 0
             for (path, graph) in [(\AppState.deckARate, coordinator.deckAGraph), (\AppState.deckBRate, coordinator.deckBGraph)] {

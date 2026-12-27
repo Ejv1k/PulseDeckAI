@@ -930,6 +930,13 @@ final class ProjectorTests: XCTestCase {
                        "A failed video must not freeze the slideshow")
     }
 
+    func testReduceMotionKeepsPhotosStill() async throws {
+        let still = ProjectorPhotoAnimation(reduceMotion: { true })
+        still.start()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(still.scale, 1)
+    }
+
     func testLateDecodedPhotosStartAnimationOnlyAfterEachImageMounts() async throws {
         let root = try temporaryRoot()
         let directory = root.appendingPathComponent(ProjectorMediaService.mediaFolderName)
@@ -938,8 +945,8 @@ final class ProjectorTests: XCTestCase {
         try writePhoto(directory.appendingPathComponent("b.png"))
         let service = ProjectorMediaService()
         defer { service.teardown() }
-        let firstAnimation = ProjectorPhotoAnimation()
-        let secondAnimation = ProjectorPhotoAnimation()
+        let firstAnimation = ProjectorPhotoAnimation(reduceMotion: { false })
+        let secondAnimation = ProjectorPhotoAnimation(reduceMotion: { false })
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

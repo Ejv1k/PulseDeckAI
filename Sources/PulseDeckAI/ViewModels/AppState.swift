@@ -189,6 +189,16 @@ public final class AppState: ObservableObject {
     /// Deck a running transition fades out; after completion it is free for the next queued track.
     private var transitionOutgoingDeck: DeckIdentifier?
     private var upNextLoadTask: Task<Void, Never>?
+    /// Plays through Up Next by itself: loads the next song and mixes it in at the cue, until turned off.
+    @Published public private(set) var keepsMixing = false
+    private var keepMixingTask: Task<Void, Never>?
+    /// Songs that a mix faded out or that ran out. They stay loaded, but must not be mixed in again by themselves.
+    private var finishedTracks: [DeckIdentifier: String] = [:]
+    private var analyzedForMixing: Set<String> = []
+    /// The deck whose song ran out, until something plays again. A deck the DJ paused is not one.
+    private var lastEndedDeck: DeckIdentifier?
+    /// Two songs whose mix failed to start. Not tried again; the next one starts when the first runs out.
+    private var failedMix: [String?] = []
     private var tempoReturnTask: Task<Void, Never>?
     /// Time between two 0.2 % steps back to the original tempo; tests shorten it.
     var tempoReturnStep: Duration = .seconds(1)
@@ -266,7 +276,7 @@ public final class AppState: ObservableObject {
 
     /// The style that would mix the loaded tracks when the chosen one can't, e.g. because their tempos are too far apart.
     var suggestedTransitionStyle: TransitionMacroStyle? {
-        guard !isTransitionBusy, !transitionIsReady, autoPilotReadinessMessage != nil else { return nil }
+        guard !keepsMixing, !isTransitionBusy, !transitionIsReady, autoPilotReadinessMessage != nil else { return nil }
         let others = [TransitionMacroStyle.filterEchoWash, .hardCutOnDrop].filter { $0 != transitionMacroStyle }
         return others.first { readinessMessage(autoPilot: false, style: $0) == nil }
             ?? others.first { readinessMessage(autoPilot: true, style: $0) == nil }
@@ -327,6 +337,19 @@ public final class AppState: ObservableObject {
     }
 
     public var transitionReadinessText: String {
+        if keepsMixing, !isTransitionBusy, isDeckAPlaying != isDeckBPlaying {
+            guard hasNewSong(on: isDeckAPlaying ? .deckB : .deckA) else {
+                return upNext.isEmpty ? "Add songs to Up Next to keep mixing" : "Loading the next song"
+            }
+            let canMix = keepMixingStyles.contains {
+                readinessMessage(autoPilot: true, style: $0) == nil || readinessMessage(autoPilot: false, style: $0) == nil
+            }
+            if canMix { return "The next song mixes in at the cue" }
+        }
+        return readyText
+    }
+
+    private var readyText: String {
         transitionReadinessMessage ?? "Ready for \(audioCoordinator?.deckAGraph.isMasterPlaying == true ? "Deck A" : "Deck B") → next deck"
     }
 
@@ -1025,6 +1048,7 @@ public final class AppState: ObservableObject {
         deckAnalysisValidationIDs[deck] = nil
         deckLoadedSourceIdentities[deck] = load.identity
         loggedDecks.remove(deck)
+        finishedTracks[deck] = nil
         if deck == .deckA { deckARate = 1 } else { deckBRate = 1 }
         measureLoudness(deck: deck, file: file)
         if deck == .deckA { deckATrack = entry } else { deckBTrack = entry }
@@ -1205,6 +1229,10 @@ public final class AppState: ObservableObject {
         decksSeenEnded = seenNow.subtracting(ended)
         if ended.contains(.deckA) { isDeckAPlaying = false }
         if ended.contains(.deckB) { isDeckBPlaying = false }
+        for deck in ended {
+            lastEndedDeck = deck
+            finishedTracks[deck] = (deck == .deckA ? deckATrack : deckBTrack)?.relativePath
+        }
     }
 
     /// True while a deck still sends music to the room (a track that played to its end does not count).
@@ -1604,14 +1632,16 @@ public final class AppState: ObservableObject {
     }
 
     /// Starts the selected macro from the outgoing deck's current playhead.
-    public func executeTransition() async {
+    public func executeTransition() async { await startMix(style: nil) }
+
+    private func startMix(style: TransitionMacroStyle?) async {
         pendingSafetyLockAutomationCommands += 1
         defer { pendingSafetyLockAutomationCommands -= 1 }
         do {
             guard let coordinator = audioCoordinator else {
                 throw TransitionExecutionServiceError.invalidRequest("Audio coordinator unavailable")
             }
-            let request = try makeTransitionRequest(coordinator: coordinator, autoPilot: false)
+            let request = try makeTransitionRequest(coordinator: coordinator, autoPilot: false, style: style)
             let service = coordinator.transitionExecutionService
             if let beforeStart = safetyLockBeforeTransitionStartForTesting { await beforeStart() }
             _ = try await service.startTransition(request: request)
@@ -1625,6 +1655,11 @@ public final class AppState: ObservableObject {
 
     /// Arms or disarms the selected macro at the outgoing track's mix-out cue.
     public func toggleAutoPilot() async {
+        if isAutoPilotArmed { stopKeepMixing() } // Cancelling the waiting mix must not set it again.
+        await toggleAutoPilot(style: nil)
+    }
+
+    private func toggleAutoPilot(style: TransitionMacroStyle?) async {
         pendingSafetyLockAutomationCommands += 1
         defer { pendingSafetyLockAutomationCommands -= 1 }
         guard let coordinator = audioCoordinator else {
@@ -1645,7 +1680,7 @@ public final class AppState: ObservableObject {
         }
 
         do {
-            let request = try makeTransitionRequest(coordinator: coordinator, autoPilot: true)
+            let request = try makeTransitionRequest(coordinator: coordinator, autoPilot: true, style: style)
             _ = try await service.armAutoPilot(request: request)
             transitionErrorMessage = nil
             await refreshTransitionSnapshot(using: service)
@@ -1657,6 +1692,7 @@ public final class AppState: ObservableObject {
 
     /// Cancels an armed AutoPilot or active transition and synchronizes published transport state.
     public func cancelTransition() async {
+        stopKeepMixing()
         pendingSafetyLockAutomationCommands += 1
         defer { pendingSafetyLockAutomationCommands -= 1 }
         guard let coordinator = audioCoordinator else { return }
@@ -1671,13 +1707,14 @@ public final class AppState: ObservableObject {
 
     private func makeTransitionRequest(
         coordinator: AudioEngineCoordinator,
-        autoPilot: Bool
+        autoPilot: Bool,
+        style: TransitionMacroStyle?
     ) throws -> TransitionRequest {
-        let readiness = autoPilot ? autoPilotReadinessMessage : transitionReadinessMessage
+        let readiness = readinessMessage(autoPilot: autoPilot, style: style)
         guard readiness == nil else {
             throw TransitionExecutionServiceError.invalidRequest(readiness ?? "Transition is not ready")
         }
-        return try buildTransitionRequest(coordinator: coordinator, autoPilot: autoPilot, style: transitionMacroStyle)
+        return try buildTransitionRequest(coordinator: coordinator, autoPilot: autoPilot, style: style ?? transitionMacroStyle)
     }
 
     private func buildTransitionRequest(
@@ -1793,7 +1830,10 @@ public final class AppState: ObservableObject {
             if completedJustNow {
                 if let incoming = snapshot.incomingDeck { markPlayed(incoming, at: mixStartedAt ?? Date()) }
                 // Mixing back to the same loaded song later is a new line.
-                if let outgoing = transitionOutgoingDeck ?? snapshot.outgoingDeck { loggedDecks.remove(outgoing) }
+                if let outgoing = transitionOutgoingDeck ?? snapshot.outgoingDeck {
+                    loggedDecks.remove(outgoing)
+                    finishedTracks[outgoing] = (outgoing == .deckA ? deckATrack : deckBTrack)?.relativePath
+                }
             }
             if completedJustNow, let deck = transitionOutgoingDeck ?? snapshot.outgoingDeck, !upNext.isEmpty {
                 loadUpNext(into: deck)
@@ -1861,6 +1901,107 @@ public final class AppState: ObservableObject {
         return graph?.isMasterPlaying != false || isMasterDeckOnAir(deck)
     }
 
+    // MARK: - Keep Mixing
+
+    /// How long before the cue the next mix is set. Until then the tempo can return to the original,
+    /// and the DJ can still swap the song.
+    var keepMixingLead = 20.0 // Tests shorten it.
+
+    public func toggleKeepMixing() async {
+        guard !keepsMixing else {
+            stopKeepMixing()
+            if isAutoPilotArmed { await toggleAutoPilot(style: nil) }
+            return
+        }
+        keepsMixing = true
+        analyzedForMixing = []
+        lastEndedDeck = nil
+        failedMix = []
+        keepMixingTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.keepMixing()
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            }
+        }
+    }
+
+    private func stopKeepMixing() {
+        keepMixingTask?.cancel()
+        keepMixingTask = nil
+        if keepsMixing { keepsMixing = false }
+    }
+
+    private func hasNewSong(on deck: DeckIdentifier) -> Bool {
+        let path = (deck == .deckA ? deckATrack : deckBTrack)?.relativePath
+        // `loggedDecks`: played since it was loaded, e.g. started by hand and paused.
+        return path != nil && path != finishedTracks[deck] && !loggedDecks.contains(deck)
+    }
+
+    private func keepMixing() async {
+        guard keepsMixing, !isTransitionBusy, pendingSafetyLockAutomationCommands == 0,
+              let coordinator = audioCoordinator else { return }
+        if isDeckAPlaying || isDeckBPlaying { lastEndedDeck = nil }
+        guard isDeckAPlaying != isDeckBPlaying else {
+            if !isDeckAPlaying, let ended = lastEndedDeck { playNextWithoutMix(after: ended) }
+            return
+        }
+        let playing: DeckIdentifier = isDeckAPlaying ? .deckA : .deckB
+        let free: DeckIdentifier = isDeckAPlaying ? .deckB : .deckA
+        analyzeForMixing()
+        guard deckLoadRequestIDs[free] == nil else { return }
+        let graph = playing == .deckA ? coordinator.deckAGraph : coordinator.deckBGraph
+        let secondsToCue = trackEntry(for: playing).map { $0.cueMarkers.mixOutCue - graph.currentMasterPlayheadSeconds() }
+        let freePath = (free == .deckA ? deckATrack : deckBTrack)?.relativePath
+        guard hasNewSong(on: free) else {
+            // A song the DJ started and paused may still be wanted; it makes room only when the mix is near.
+            let isDone = freePath == nil || freePath == finishedTracks[free]
+            if !upNext.isEmpty, isDone || (secondsToCue ?? .infinity) <= keepMixingLead { loadUpNext(into: free) }
+            return
+        }
+        let pair = [(playing == .deckA ? deckATrack : deckBTrack)?.relativePath, freePath]
+        guard let secondsToCue, secondsToCue <= keepMixingLead, pair != failedMix else { return }
+        // The DJ's style first; two songs it can't join get one that can.
+        let waits = secondsToCue > 0.5
+        guard let style = keepMixingStyles.first(where: { readinessMessage(autoPilot: waits, style: $0) == nil }) else { return }
+        if waits { await toggleAutoPilot(style: style) } else { await startMix(style: style) }
+        if transitionErrorMessage != nil { failedMix = pair } // The message says why.
+        if !keepsMixing, isAutoPilotArmed { await toggleAutoPilot(style: nil) } // Turned off meanwhile.
+    }
+
+    private var keepMixingStyles: [TransitionMacroStyle] { [transitionMacroStyle, .filterEchoWash, .hardCutOnDrop] }
+
+    /// Mixing needs the cues. One song at a time, and never over the DJ's own analysis: a new one cancels it.
+    private func analyzeForMixing() {
+        guard !isAnalyzingLibraryTrack, crateAnalysisTask == nil, deckAnalysisValidationTasks.isEmpty else { return }
+        var needed: [String] = []
+        for deck in [DeckIdentifier.deckA, .deckB] where trackEntry(for: deck) == nil {
+            if let path = (deck == .deckA ? deckATrack : deckBTrack)?.relativePath { needed.append(path) }
+        }
+        if let next = upNext.first, loadedCache?.tracks[next] == nil { needed.append(next) }
+        guard let path = needed.first(where: {
+            !analyzedForMixing.contains($0) || analysisStatuses[$0] == .failed("Analysis cancelled.")
+        }) else { return }
+        analyzedForMixing.insert(path)
+        _ = analyzeTrack(relativePath: path)
+    }
+
+    /// The song ran out before a mix was possible, e.g. the next one can't be analyzed. Never leave the room silent.
+    private func playNextWithoutMix(after ended: DeckIdentifier) {
+        let next: DeckIdentifier = ended == .deckA ? .deckB : .deckA
+        guard deckLoadRequestIDs[next] == nil else { return }
+        if hasNewSong(on: next) {
+            updateCrossfader(position: next == .deckA ? 0 : 1)
+            toggleDeckPlay(deck: next)
+            if isDeckAPlaying || isDeckBPlaying { lastEndedDeck = nil }
+        } else if upNext.isEmpty {
+            stopKeepMixing()
+            statusMessage = "Keep Mixing stopped: Up Next is empty."
+        } else {
+            loadUpNext(into: next)
+        }
+    }
+
     /// The command that observed completion still holds the automation token, so wait for it to finish.
     private func loadUpNext(into deck: DeckIdentifier) {
         let finishedTrack = (deck == .deckA ? deckATrack : deckBTrack)?.relativePath
@@ -1890,7 +2031,8 @@ public final class AppState: ObservableObject {
                 return
             }
             if self.deckLoadRequestIDs[deck] == nil, self.deckLoadMessage(for: deck) != nil,
-               (deck == .deckA ? self.deckATrack : self.deckBTrack)?.relativePath != next, self.upNext.first == next {
+               (deck == .deckA ? self.deckATrack : self.deckBTrack)?.relativePath != next || !self.hasNewSong(on: deck),
+               self.upNext.first == next {
                 self.upNext.removeFirst()
                 self.statusMessage = "Up Next skipped \(LibraryTrackTitle.display((next as NSString).lastPathComponent)): it could not be loaded."
             }
@@ -2215,6 +2357,7 @@ public final class AppState: ObservableObject {
     public func updateLibraryRootURL(_ newURL: URL) {
         libraryLaunchIssue = nil
         libraryLocationError = nil
+        stopKeepMixing()
         self.libraryRootURL = newURL
         self.waveformEditorModel.updateLibraryRoot(newURL)
         upNextLoadTask?.cancel()

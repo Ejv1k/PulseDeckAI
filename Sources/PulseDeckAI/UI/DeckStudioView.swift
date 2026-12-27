@@ -469,6 +469,8 @@ public struct DeckStudioView: View {
                     ? "Cancel the waiting transition"
                     : (appState.autoPilotReadinessMessage ?? "Start the transition by itself when the playing track reaches its mix-out cue"))
 
+                KeepMixingButton(appState: appState)
+
                 if appState.isTransitionBusy {
                     Button {
                         Task { await appState.cancelTransition() }

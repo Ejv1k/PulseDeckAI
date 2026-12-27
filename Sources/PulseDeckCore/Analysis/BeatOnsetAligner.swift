@@ -18,8 +18,10 @@ enum BeatOnsetAligner {
         for start in stride(from: beats[0], to: last - 8, by: 16) {
             guard let line = TransitionPlanner.localBeatLine(beats, from: start, through: start + 16) else { continue }
             let count = Int(min(16, last - start) / line.interval)
-            let scores = shifts.map { shift in
-                (0..<count).reduce(0) { $0 + strength(line.phase + Double($1) * line.interval + shift) }
+            let scores = shifts.map { shift -> Double in
+                var sum = 0.0
+                for beat in 0..<max(0, count) { sum += strength(line.phase + Double(beat) * line.interval + shift) }
+                return sum
             }
             // A clear peak only: a flat curve means no drums to align to.
             guard let best = scores.indices.max(by: { scores[$0] < scores[$1] }),

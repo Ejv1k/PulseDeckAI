@@ -889,9 +889,10 @@ final class TransitionPlannerTests: XCTestCase {
         // Outgoing beats fall every 0.5 s from the start of the mix.
         for beat in 0..<64 {
             let time = Double(beat) * 0.5
-            let position = rates.indices.reduce(seek) { total, index in
-                let end = index + 1 < rates.count ? rates[index + 1].offset : .infinity
-                return total + max(0, min(time, end) - rates[index].offset) * rates[index].rate
+            var position = seek
+            for (index, step) in rates.enumerated() {
+                let end = index + 1 < rates.count ? rates[index + 1].offset : Double.infinity
+                position += max(0, min(time, end) - step.offset) * step.rate
             }
             XCTAssertEqual(position, real[beat], accuracy: 0.012, "beat \(beat)")
         }
@@ -906,7 +907,7 @@ final class TransitionPlannerTests: XCTestCase {
                 outgoingTrack: makeTrack(deck: .deckA, startTrim: 9, mixOut: 150, beatGrid: waltz),
                 incomingTrack: makeTrack(deck: .deckB, startTrim: 9, beatGrid: waltz), style: .beatSyncedBassSwap(bars: bars)))
             XCTAssertEqual(plan.durationSeconds, Double(bars) * 1.5, accuracy: 0.001)
-            XCTAssertEqual(incomingRates(plan).map(\.offset), stride(from: 0, to: plan.durationSeconds, by: 4).map { $0 })
+            XCTAssertEqual(incomingRates(plan).map { ($0.offset * 1000).rounded() / 1000 }, stride(from: 0, to: plan.durationSeconds, by: 4).map { $0 })
         }
     }
 
@@ -914,7 +915,7 @@ final class TransitionPlannerTests: XCTestCase {
         let beats = makeBeatGrid(bpm: 120)
         let steps = try XCTUnwrap(TransitionPlanner.tempoSteps(outgoing: beats, at: 20, incoming: beats, at: 10, beats: 60,
                                                                meanRate: 1, outgoingRate: 1))
-        XCTAssertEqual(steps.rates.map(\.offset), [0, 4, 8, 12, 16, 20, 24, 28])
+        XCTAssertEqual(steps.rates.map { ($0.offset * 1000).rounded() / 1000 }, [0, 4, 8, 12, 16, 20, 24, 28])
         XCTAssertEqual(steps.seek, 10, accuracy: 1e-9)
     }
 
@@ -945,7 +946,11 @@ final class TransitionPlannerTests: XCTestCase {
             var samples = [Float](repeating: 0, count: Int(122 * rate))
             for beat in beats {
                 let first = Int((beat + shift) * rate)
-                for index in 0..<2_000 { samples[first + index] = Float(sin(Double(index) * 2 * .pi * 80 / rate) * exp(-Double(index) / 500)) }
+                for index in 0..<2_000 {
+                    let tone = sin(Double(index) * 2 * Double.pi * 80 / rate)
+                    let fade = exp(-Double(index) / 500)
+                    samples[first + index] = Float(tone * fade)
+                }
             }
             return BeatOnsetAligner.offset(samples: samples, sampleRate: rate, beats: beats)
         }

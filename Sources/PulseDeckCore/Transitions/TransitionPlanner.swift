@@ -170,10 +170,12 @@ public struct TransitionPlanner: Sendable {
               playOffset.isFinite, playOffset >= 0, playOffset <= plan.durationSeconds else {
             throw TransitionPlanningError.insufficientPlayableContent(deck: incoming.deck)
         }
-        let consumed = rates.indices.reduce(0) { total, index in
+        var consumed = 0.0
+        for (index, step) in rates.enumerated() {
             let end = index + 1 < rates.count ? rates[index + 1].offset : plan.durationSeconds
-            return total + max(0, end - max(playOffset, rates[index].offset)) * rates[index].rate
-        } / Double(request.outgoingPlaybackRate)
+            let length = max(0, end - max(playOffset, step.offset))
+            consumed += length * step.rate / Double(request.outgoingPlaybackRate)
+        }
         guard consumed.isFinite, consumed <= incoming.cueMarkers.endTrimCue - seek else {
             throw TransitionPlanningError.insufficientPlayableContent(deck: incoming.deck)
         }
@@ -560,20 +562,32 @@ public struct TransitionPlanner: Sendable {
             // Each place is read off a straight line through 6 beats on either side: beats are rounded to 20 ms.
             return stops.map { beat in
                 let center = lead + beat
-                let near = max(0, center - 6)...min(used.count - 1, center + 6)
-                let meanX = Double(near.lowerBound + near.upperBound) / 2
-                let meanY = near.reduce(0) { $0 + used[$1] } / Double(near.count)
-                let slope = near.reduce(0) { $0 + (Double($1) - meanX) * (used[$1] - meanY) }
-                    / near.reduce(0) { $0 + (Double($1) - meanX) * (Double($1) - meanX) }
-                return meanY + (Double(center) - meanX) * slope
+                return smoothedPlace(used, from: max(0, center - 6), through: min(used.count - 1, center + 6), at: center)
             }
         }
         guard count >= 8, let out = places(outgoing, outStart), let into = places(incoming, inStart) else { return nil }
-        let rates = (0..<(out.count - 1)).map { index in
-            (offset: index == 0 ? 0 : out[index] - outStart, rate: (into[index + 1] - into[index]) / (out[index + 1] - out[index]))
+        var rates: [(offset: Double, rate: Double)] = []
+        for index in 1..<out.count {
+            let rate = (into[index] - into[index - 1]) / (out[index] - out[index - 1])
+            rates.append((offset: index == 1 ? 0 : out[index - 1] - outStart, rate: rate))
         }
         guard rates.allSatisfy({ abs($0.rate / meanRate - 1) < 0.06 && abs($0.rate * outgoingRate - 1) <= 0.1 }) else { return nil }
         return (into[0] - (out[0] - outStart) * rates[0].rate, rates)
+    }
+
+    /// Where beat `index` lies on the straight line through its neighbours. Plain loops: CI's compiler gives up on more.
+    private static func smoothedPlace(_ beats: [Double], from lower: Int, through upper: Int, at index: Int) -> Double {
+        let count = Double(upper - lower + 1)
+        let meanX = Double(lower + upper) / 2
+        var meanY = 0.0
+        for beat in lower...upper { meanY += beats[beat] / count }
+        var sxy = 0.0, sxx = 0.0
+        for beat in lower...upper {
+            let x = Double(beat) - meanX
+            sxy += x * (beats[beat] - meanY)
+            sxx += x * x
+        }
+        return meanY + (Double(index) - meanX) * sxy / sxx
     }
 
     /// Bar lines from the first one that opens 16 even beats. Intros without drums hold stray beats, and a mix

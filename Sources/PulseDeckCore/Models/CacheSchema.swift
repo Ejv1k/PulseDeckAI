@@ -474,7 +474,10 @@ extension TrackCacheEntry {
     public var beatsPerBar: Double { beatGrid.isCompoundMeter ? 6 : 4 }
 
     /// "125.0 BPM", or "62.5 BPM · 6/8" for compound meter.
-    public var tempoLabel: String {
-        beatGrid.isCompoundMeter ? String(format: "%.1f BPM · 6/8", bpm / 3) : String(format: "%.1f BPM", bpm)
+    public var tempoLabel: String { tempoLabel(rate: 1) }
+
+    /// The same label for a deck playing faster or slower than recorded.
+    public func tempoLabel(rate: Double) -> String {
+        String(format: "%.1f BPM", displayBPM * rate) + (beatGrid.isCompoundMeter ? " · 6/8" : "")
     }
 }

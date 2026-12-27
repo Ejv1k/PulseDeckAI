@@ -482,6 +482,42 @@ final class TransitionStudioIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testManualTempoIsLimitedFollowedByTheMixAndResetByALoad() async throws {
+        try prepareStudio()
+        XCTAssertFalse(appState.setDeckRate(1.02, deck: .deckA), "Nothing loaded, nothing to change")
+        for (path, deck) in [("deck-a.wav", DeckIdentifier.deckA), ("deck-b.wav", .deckB)] {
+            appState.selectedTrackPath = path
+            appState.loadSelectedTrackIntoDeck(deck: deck)
+            await appState.waitForPendingDeckLoad(deck: deck)
+        }
+        for _ in 0..<20 { appState.nudgeDeckRate(.deckA, steps: 1) }
+        XCTAssertEqual(coordinator.deckAGraph.timePitchParameters.rate, 1.02, accuracy: 1e-5)
+        XCTAssertTrue(coordinator.deckAGraph.timePitchParameters.keyLockEnabled)
+        XCTAssertEqual(appState.deckRate(.deckA), 1.02, accuracy: 1e-5)
+        appState.setDeckRate(2, deck: .deckB)
+        XCTAssertEqual(appState.deckRate(.deckB), 1.08, accuracy: 1e-5)
+        XCTAssertFalse(appState.setDeckRate(.nan, deck: .deckB))
+
+        // Same tempo on both tracks, so the incoming deck must end up exactly as fast as the outgoing one.
+        appState.transitionMacroStyle = .beatSyncedBassSwap
+        appState.transitionPhraseBars = 8
+        appState.toggleDeckPlay(deck: .deckA)
+        await appState.executeTransition()
+        XCTAssertTrue(appState.isTransitionBusy, appState.transitionErrorMessage ?? "")
+        XCTAssertEqual(coordinator.deckBGraph.timePitchParameters.rate, 1.02, accuracy: 1e-3)
+        XCTAssertEqual(appState.deckRate(.deckB), 1.02, accuracy: 1e-3, "The screen follows the mix")
+        XCTAssertFalse(appState.setDeckRate(1, deck: .deckA), "The mix owns the tempo")
+        await appState.cancelTransition()
+        XCTAssertEqual(appState.deckRate(.deckB), 1.08, accuracy: 1e-5, "A cancelled mix gives the deck its tempo back")
+
+        appState.selectedTrackPath = "deck-b.wav"
+        appState.loadSelectedTrackIntoDeck(deck: .deckB)
+        await appState.waitForPendingDeckLoad(deck: .deckB)
+        XCTAssertEqual(appState.deckRate(.deckB), 1)
+        XCTAssertEqual(coordinator.deckBGraph.timePitchParameters.rate, 1)
+    }
+
+    @MainActor
     func testQueuedTrackSurvivesAMixStartedWhileItLoads() async throws {
         try prepareStudio()
         try createAudioFile(at: fixtureRoot.appendingPathComponent("deck-c.wav"), duration: 30)

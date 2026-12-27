@@ -26,11 +26,12 @@ final class ProjectorTests: XCTestCase {
         var published: [Float?] = []
         let token = distributor.$master.dropFirst().sink { published.append($0?.peak) }
         let consumer = Task { await distributor.observe() }
-        while time < 5 { await Task.yield() }
+        let deadline = Date().addingTimeInterval(5)
+        while time < 5, Date() < deadline { await Task.yield() }
         XCTAssertEqual(published, [0], "Silence is drawn once")
         peak = 0.5
         let reads = time
-        while time < reads + 2 { await Task.yield() }
+        while time < reads + 2, Date() < deadline { await Task.yield() }
         XCTAssertEqual(published.dropFirst().first, 0.5, "Sound shows at once")
         token.cancel()
         consumer.cancel()

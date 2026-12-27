@@ -495,6 +495,12 @@ public struct DeckStudioView: View {
                     .layoutPriority(1)
                     .help(appState.transitionReadinessText)
 
+                if let style = appState.suggestedTransitionStyle {
+                    Button("Use \(style.displayName)") { appState.transitionMacroStyle = style }
+                        .controlSize(.small)
+                        .help("\(style.displayName) works with these two tracks")
+                }
+
                 if appState.isTransitionRunning {
                     ProgressView(value: appState.transitionProgress)
                         .frame(width: 120)

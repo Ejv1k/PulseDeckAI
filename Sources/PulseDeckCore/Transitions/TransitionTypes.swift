@@ -345,8 +345,8 @@ public enum TransitionPlanningError: LocalizedError, Sendable, Equatable {
             return "Outgoing and incoming tracks cannot share the same deck: \(deck.rawValue)"
         case .invalidDuration(let deck, let duration):
             return "Track on \(deck.rawValue) has invalid duration: \(duration)s (must be positive and finite)"
-        case .tempoDifferenceExceedsThreshold(let outBPM, let inBPM, let delta):
-            return String(format: "BPM difference %.2f%% between %.1f and %.1f must be below 6.0%% for a beat-synced transition", delta, outBPM, inBPM)
+        case .tempoDifferenceExceedsThreshold(let outBPM, let inBPM, _):
+            return String(format: "Tempos are too far apart for Bass Swap (%.0f and %.0f BPM)", outBPM, inBPM)
         case .missingBeatGrid(let deck, let reason):
             return "Track on \(deck.rawValue) missing valid beat grid: \(reason)"
         case .invalidCueMarkers(let deck, let reason):
@@ -358,9 +358,9 @@ public enum TransitionPlanningError: LocalizedError, Sendable, Equatable {
         case .invalidPlaybackRate(let rate):
             return "Transition playback rate must be finite and within the supported range: \(rate)"
         case .insufficientPlayableContent(let deck):
-            return "The complete transition does not fit the playable cue interval on \(deck.rawValue)"
+            return "Not enough music left on \(deck.rawValue) for this mix"
         case .meterMismatch:
-            return "Bass Swap can't blend a 6/8 track with a 4/4 track. Use Filter Echo Wash or Hard Cut."
+            return "Bass Swap can't blend tracks with different time signatures"
         }
     }
 }

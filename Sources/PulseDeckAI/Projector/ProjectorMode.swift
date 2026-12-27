@@ -19,30 +19,17 @@ public enum ProjectorMode: Int, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .fftVisualizer:
-            return "FFT Spectrum Visualizer"
+            return "Spectrum"
         case .mediaSlideshow:
-            return "Media Slideshow"
+            return "Photos & Videos"
         case .nowPlaying:
-            return "Now Playing & Banner"
+            return "Now Playing"
         case .blackout:
-            return "Blackout Screen"
+            return "Blackout"
         }
     }
 
     public var keyLabel: String {
         String(rawValue)
-    }
-
-    public var modeDescription: String {
-        switch self {
-        case .fftVisualizer:
-            return "Multi-band audio visualizer dancing to dancefloor Master output"
-        case .mediaSlideshow:
-            return "Ambient photo slideshow with Ken Burns effect and muted video loops"
-        case .nowPlaying:
-            return "On-air track title, artist, and wedding/event title banner"
-        case .blackout:
-            return "Solid black display with zero controls or light leakage"
-        }
     }
 }

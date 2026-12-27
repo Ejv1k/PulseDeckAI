@@ -345,6 +345,7 @@ public struct DeckStudioView: View {
             )
             .controlSize(.large) // Bigger thumb for a trackpad.
             .accessibilityIdentifier("crossfaderSlider")
+            .accessibilityLabel("Crossfader")
             .accentColor(DJTheme.textAccent)
             .disabled(appState.isTransitionBusy)
 
@@ -422,7 +423,8 @@ public struct DeckStudioView: View {
                 }
                 .labelsHidden()
                 .frame(width: 90)
-                .disabled(appState.isTransitionBusy)
+                // A hard cut happens on the next bar line, whatever the length says.
+                .disabled(appState.isTransitionBusy || appState.transitionMacroStyle == .hardCutOnDrop)
 
                 Button {
                     Task { await appState.executeTransition() }

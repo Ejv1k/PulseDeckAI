@@ -7,6 +7,7 @@ public struct LibraryBrowserView: View {
     @FocusState private var isAuditionFocused: Bool
     @State private var order: LibraryOrder = .folder
     @State private var searchQuery = ""
+    @State private var setFlow = SetFlowOrder()
 
     /// How the crate's track list is ordered; only changes the view, never the files.
     enum LibraryOrder: String, CaseIterable {
@@ -534,10 +535,7 @@ public struct LibraryBrowserView: View {
                         .lineLimit(1)
                 }
 
-                Text("\(formatTime(appState.previewPositionSeconds)) / \(formatTime(appState.previewDurationSeconds))")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundColor(DJTheme.cue)
+                PreviewTimeLabel(clock: appState.previewClock, duration: appState.previewDurationSeconds)
             }
 
             HStack(spacing: 8) {
@@ -583,16 +581,11 @@ public struct LibraryBrowserView: View {
                 }
                 .buttonStyle(StudioPressableStyle())
                 .disabled(appState.previewTrackPath == nil)
+                .help("Stop audition")
+                .accessibilityLabel("Stop audition")
 
                 // Bounded Continuous Scrub Slider
-                Slider(
-                    value: Binding(
-                        get: { appState.previewPositionSeconds },
-                        set: { appState.seekPreview(to: $0) }
-                    ),
-                    in: 0.0...max(appState.previewDurationSeconds, 0.001)
-                )
-                .accentColor(DJTheme.cue)
+                PreviewScrubber(clock: appState.previewClock, duration: appState.previewDurationSeconds, appState: appState)
                 .disabled(appState.previewTrackPath == nil || appState.previewDurationSeconds <= 0)
 
                 // Beat Step Buttons (disabled when authentic measured grid is absent)
@@ -775,9 +768,7 @@ public struct LibraryBrowserView: View {
     /// Unanalyzed tracks and the reference track itself go last; ties keep folder order.
     private func orderedFiles(_ crate: LibraryCrateInfo) -> [String] {
         if order == .setFlow {
-            let entries = crate.audioFiles.compactMap { appState.loadedCache?.tracks["\(crate.folderName)/\($0)"] }
-            let planned = SetPlanner.order(entries).map { ($0.relativePath as NSString).lastPathComponent }
-            return planned + crate.audioFiles.filter { !planned.contains($0) }
+            return setFlow.files(crate, appState: appState)
         }
         guard order == .bestMatch, let reference = appState.referenceTrack else { return crate.audioFiles }
         func score(_ file: String) -> Double {
@@ -798,14 +789,6 @@ public struct LibraryBrowserView: View {
             .map(\.file)
     }
 
-    private func formatTime(_ seconds: Double) -> String {
-        guard seconds.isFinite && seconds >= 0 else { return "0:00.00" }
-        let totalSeconds = Int(seconds)
-        let minutes = totalSeconds / 60
-        let secs = totalSeconds % 60
-        let millis = Int((seconds.truncatingRemainder(dividingBy: 1)) * 100)
-        return String(format: "%d:%02d.%02d", minutes, secs, millis)
-    }
 }
 
 /// Shared production row selection control. Selecting a file does not require cached analysis.
@@ -1007,29 +990,66 @@ struct LibraryTrackAnalysisButton: View {
     }
 }
 
-extension LibraryTrackTransfer {
-    var itemProvider: NSItemProvider {
-        let provider = NSItemProvider()
-        if let data = try? JSONEncoder().encode(self) {
-            provider.registerDataRepresentation(
-                forTypeIdentifier: UTType.pulseDeckLibraryTrack.identifier,
-                visibility: .all
-            ) { completion in
-                completion(data, nil)
-                return nil
-            }
-        }
-        return provider
+/// Planning a set compares every track with every other, so keep the result until the crate or its analysis changes.
+@MainActor
+final class SetFlowOrder {
+    private var key: (files: [String], folder: String, revision: Int)?
+    private var ordered: [String] = []
+
+    func files(_ crate: LibraryCrateInfo, appState: AppState) -> [String] {
+        let current = (files: crate.audioFiles, folder: crate.folderName, revision: appState.loadedCacheRevision)
+        if let key, key == current { return ordered }
+        let entries = crate.audioFiles.compactMap { appState.loadedCache?.tracks["\(crate.folderName)/\($0)"] }
+        let planned = SetPlanner.order(entries).map { ($0.relativePath as NSString).lastPathComponent }
+        let placed = Set(planned)
+        ordered = planned + crate.audioFiles.filter { !placed.contains($0) }
+        key = current
+        return ordered
     }
 }
 
+private func formatTime(_ seconds: Double) -> String {
+    guard seconds.isFinite && seconds >= 0 else { return "0:00.00" }
+    let totalSeconds = Int(seconds)
+    let minutes = totalSeconds / 60
+    let secs = totalSeconds % 60
+    let millis = Int((seconds.truncatingRemainder(dividingBy: 1)) * 100)
+    return String(format: "%d:%02d.%02d", minutes, secs, millis)
+}
+
+private struct PreviewTimeLabel: View {
+    @ObservedObject var clock: PreviewClock
+    let duration: Double
+
+    var body: some View {
+        Text("\(formatTime(clock.seconds)) / \(formatTime(duration))")
+            .font(.system(size: 10.5, weight: .semibold))
+            .monospacedDigit()
+            .foregroundColor(DJTheme.cue)
+    }
+}
+
+private struct PreviewScrubber: View {
+    @ObservedObject var clock: PreviewClock
+    let duration: Double
+    let appState: AppState
+
+    var body: some View {
+        Slider(
+            value: Binding(get: { clock.seconds }, set: { appState.seekPreview(to: $0) }),
+            in: 0.0...max(duration, 0.001)
+        )
+        .accentColor(DJTheme.cue)
+        .accessibilityLabel("Audition position")
+    }
+}
 
 /// Display-only names; identity and paths always use the raw file and folder names.
 enum LibraryTrackTitle {
     /// "ABBA - Gimme! (Official Video).mp3" -> "ABBA - Gimme!"
     static func display(_ fileName: String) -> String {
         let base = (fileName as NSString).deletingPathExtension
-        let cleaned = base.replacing(/\s*[\(\[][^\)\]]*(official|video|lyrics|audio|remaster|4k|hd)[^\)\]]*[\)\]]/.ignoresCase(), with: "")
+        let cleaned = base.replacing(/\s*[\(\[][^\)\]]*(official|video|lyrics|audio|remaster|4k|hd\b)[^\)\]]*[\)\]]/.ignoresCase(), with: "")
             .trimmingCharacters(in: .whitespaces)
         return cleaned.isEmpty ? base : cleaned
     }

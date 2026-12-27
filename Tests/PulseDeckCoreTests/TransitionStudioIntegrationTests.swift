@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 import AVFoundation
 import CoreAudio
 @testable import PulseDeckCore
@@ -175,6 +176,13 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         XCTAssertNil(appState.autoPilotReadinessMessage)
         await appState.toggleAutoPilot()
         XCTAssertTrue(appState.isAutoPilotArmed)
+        for deck in [DeckIdentifier.deckA, .deckB] { await appState.waitForPendingLoudness(deck: deck) }
+        try await Task.sleep(for: .milliseconds(100))
+        var redraws = 0
+        let observer = appState.objectWillChange.sink { redraws += 1 }
+        try await Task.sleep(for: .milliseconds(350)) // Several polls of an unchanged, waiting mix.
+        observer.cancel()
+        XCTAssertEqual(redraws, 0, "Waiting for the cue must not redraw the window ten times a second")
         if case .armed(_, let trigger) = appState.activeTransitionState {
             XCTAssertEqual(trigger, 10, accuracy: 0.001)
         } else {

@@ -4,6 +4,11 @@ import AppKit
 import AVFoundation
 import PulseDeckCore
 
+@MainActor
+final class ProjectorVisualizerFeed: ObservableObject {
+    @Published var frame: ProjectorVisualizerFrame = .zero
+}
+
 /// Central MainActor observable view model managing the secondary Projector display state,
 /// mode selection (Keys 1–4), media playback, real-time FFT projection, and Now Playing card.
 ///
@@ -23,13 +28,14 @@ public final class ProjectorViewModel: ObservableObject {
     @Published public var isWindowOpen: Bool = false {
         didSet { if oldValue != isWindowOpen { synchronizeMediaActivity() } }
     }
-    @Published public var isFullscreen: Bool = false
     /// Empty until the DJ sets it: a sample event name must never reach a real audience.
     @Published public var eventBannerText: String = ""
     @Published public var isBannerEditorPresented: Bool = false
 
     // Mode 1: Spectrum Visualizer State
-    @Published public private(set) var visualizerFrame: ProjectorVisualizerFrame = .zero
+    /// Changes 30 times a second; only the spectrum view observes it, so the DJ's window is not redrawn.
+    let visualizer = ProjectorVisualizerFeed()
+    public var visualizerFrame: ProjectorVisualizerFrame { visualizer.frame }
     public let spectrumAnalyzer = ProjectorSpectrumAnalyzer()
 
     // Mode 2: Media Slideshow & Muted Looping Video Service
@@ -87,7 +93,7 @@ public final class ProjectorViewModel: ObservableObject {
 
     func updateVisualizer(snapshot: AudioMeterSnapshot?) {
         let frame = spectrumAnalyzer.processSnapshot(snapshot)
-        if frame != visualizerFrame { visualizerFrame = frame }
+        if frame != visualizer.frame { visualizer.frame = frame }
     }
 
     /// Runs outside view construction. SwiftUI cancels this task on mode change or window removal.
@@ -223,7 +229,8 @@ public final class ProjectorViewModel: ObservableObject {
 
     /// Extracts track title and artist from relative path or filename.
     public static func parseArtistAndTitle(from relativePath: String) -> (artist: String, title: String) {
-        let fileName = URL(fileURLWithPath: relativePath).deletingPathExtension().lastPathComponent
+        // Same clean-up as the library: guests must not read "(Official Video)".
+        let fileName = LibraryTrackTitle.display(URL(fileURLWithPath: relativePath).lastPathComponent)
         guard !fileName.isEmpty else {
             return (artist: "PulseDeck AI", title: "Untitled Track")
         }

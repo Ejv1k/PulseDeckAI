@@ -293,6 +293,7 @@ public struct WaveformEditorView: View {
                     .buttonStyle(StudioPressableStyle())
                     .disabled(model.zoomLevel <= 1.0)
                     .help("Zoom out (-)")
+                    .accessibilityLabel("Zoom out")
 
                     Text(String(format: "%.1fx", model.zoomLevel))
                         .font(.system(size: 10, weight: .semibold))
@@ -312,6 +313,7 @@ public struct WaveformEditorView: View {
                     .buttonStyle(StudioPressableStyle())
                     .disabled(model.zoomLevel >= 32.0)
                     .help("Zoom in (+)")
+                    .accessibilityLabel("Zoom in")
 
                     if model.zoomLevel > 1.05 {
                         Button(action: {
@@ -760,7 +762,7 @@ public struct WaveformEditorView: View {
                         )
                     }
                     .buttonStyle(StudioPressableStyle())
-                    .help("Audition cue position for \(cue.displayName)")
+                    .help("Jump to \(cue.displayName)")
                 }
 
                 Spacer()
@@ -879,7 +881,7 @@ public struct WaveformEditorView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(StudioPressableStyle())
-                    .help("Audition cue position for \(cue.displayName)")
+                    .help("Jump to \(cue.displayName)")
                 }
 
                 Spacer()

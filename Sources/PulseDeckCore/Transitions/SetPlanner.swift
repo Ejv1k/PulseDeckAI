@@ -30,9 +30,8 @@ public enum SetPlanner {
             let position = count > 1 ? Double(result.count) / Double(count - 1) : 0
             let target = targetEnergy(at: position)
             let previous = result.last
-            let best = remaining.indices.min { a, b in
-                cost(remaining[a], target: target, previous: previous) < cost(remaining[b], target: target, previous: previous)
-            }!
+            let costs = remaining.map { cost($0, target: target, previous: previous) }
+            let best = costs.indices.min { costs[$0] < costs[$1] }!
             result.append(remaining.remove(at: best).track)
         }
         return result + unmeasured

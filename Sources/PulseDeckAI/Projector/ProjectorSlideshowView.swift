@@ -150,6 +150,7 @@ struct ProjectorPhotoView: View {
     let image: NSImage
     let mediaID: String
     @StateObject private var animation: ProjectorPhotoAnimation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(image: NSImage, mediaID: String, animation: ProjectorPhotoAnimation? = nil) {
         self.image = image
@@ -162,8 +163,8 @@ struct ProjectorPhotoView: View {
             .resizable()
             .aspectRatio(contentMode: .fill)
             .scaleEffect(animation.scale)
-            .onAppear { animation.start() }
-            .onChange(of: mediaID) { _, _ in animation.start() }
+            .onAppear { if !reduceMotion { animation.start() } }
+            .onChange(of: mediaID) { _, _ in if !reduceMotion { animation.start() } }
             .onDisappear { animation.reset() }
     }
 }

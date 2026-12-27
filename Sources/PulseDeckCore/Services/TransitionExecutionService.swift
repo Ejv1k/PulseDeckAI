@@ -188,6 +188,9 @@ public actor TransitionExecutionService {
     private var initialOutgoingRate: Float = 1.0
     /// Incoming deck tempo/key-lock before the plan retuned it; restored only on cancel.
     private var initialIncomingTimePitch: TimePitchParameters?
+    /// Exact tempo the mix wants from the incoming deck, and how far (seconds) the playable steps let it slip.
+    private var incomingRateTarget: Float?
+    private var incomingSlip = 0.0
     private var autoPilotNotice: String?
     /// Outgoing rate the active plan was built for; pitch rides are bounded against this, not the last step.
     private var planOutgoingRate: Float = 1.0
@@ -317,6 +320,8 @@ public actor TransitionExecutionService {
         initialOutgoingRate = request.outgoingPlaybackRate
         planOutgoingRate = request.outgoingPlaybackRate
         initialIncomingTimePitch = deckGraph(for: plan.incomingDeck).timePitchParameters
+        incomingRateTarget = nil
+        incomingSlip = 0
         autoPilotNotice = nil
         armedRequest = nil
         armedTriggerPosition = nil
@@ -488,6 +493,7 @@ public actor TransitionExecutionService {
         initialCrossfaderPosition = nil
         initialOutgoingRate = 1
         initialIncomingTimePitch = nil
+        incomingRateTarget = nil
         lastObservedDeckGeneration.removeAll(keepingCapacity: true)
     }
 
@@ -571,7 +577,7 @@ public actor TransitionExecutionService {
                     return cancelTransition()
                 }
                 let incoming = deckGraph(for: plan.incomingDeck).timePitchParameters
-                followCommands = [.setRate(deck: plan.incomingDeck, rate: incoming.rate * drift, keyLock: incoming.keyLockEnabled)]
+                followCommands = [.setRate(deck: plan.incomingDeck, rate: (incomingRateTarget ?? incoming.rate) * drift, keyLock: incoming.keyLockEnabled)]
                 executeCommands(followCommands)
                 initialOutgoingRate = liveOutRate
             }
@@ -595,6 +601,7 @@ public actor TransitionExecutionService {
 
             let dueCommands = try sm.advance(to: pos)
             self.stateMachine = sm
+            if let last = lastTickedPosition { holdIncomingTempo(plan: plan, elapsed: (pos - last) / Double(liveOutRate)) }
             lastTickedPosition = pos
 
             executeCommands(dueCommands)
@@ -617,6 +624,30 @@ public actor TransitionExecutionService {
     @discardableResult
     public func advance(to playheadSeconds: Double) throws -> [TransitionCommand] {
         try tick(playheadSeconds: playheadSeconds)
+    }
+
+    /// The deck plays only whole tempo steps, up to 0.1 % off: 60 ms apart after 32 bars. Switching between
+    /// the two nearest steps keeps the tracks within about 2 ms of the planned tempo.
+    private func holdIncomingTempo(plan: TransitionPlan, elapsed: Double) {
+        guard case .beatSyncedBassSwap = plan.style, let target = incomingRateTarget, elapsed > 0,
+              isPlaying(for: plan.incomingDeck) else { return }
+        let graph = deckGraph(for: plan.incomingDeck)
+        incomingSlip += elapsed * Double(target - graph.timePitchParameters.rate)
+        guard abs(incomingSlip) > 0.002 else { return }
+        let steps = target / TimePitchParameters.rateStep
+        let rate = (incomingSlip > 0 ? steps.rounded(.up) : steps.rounded(.down)) * TimePitchParameters.rateStep
+        if rate != graph.timePitchParameters.rate { graph.timePitchParameters.rate = rate }
+    }
+
+    /// Starts the incoming deck of a beat-matched mix on the outgoing beat. False: use a plain start.
+    private func startOnBeat(_ deck: DeckIdentifier) -> Bool {
+        guard let plan = activePlan, deck == plan.incomingDeck, case .beatSyncedBassSwap = plan.style,
+              let incoming = concreteDeckGraph(for: deck), let outgoing = concreteDeckGraph(for: plan.outgoingDeck),
+              let position = plan.events.lazy.compactMap({ event -> Double? in
+                  if case .seek(deck, let position) = event.command { return position }
+                  return nil
+              }).first else { return false }
+        return incoming.playMaster(alignedTo: outgoing, leaderPosition: plan.startTimestampSeconds, ownPosition: position)
     }
 
     // MARK: - Command Dispatch
@@ -648,6 +679,7 @@ public actor TransitionExecutionService {
             deckGraph(for: deck).filterParameters = filter
 
         case .setRate(let deck, let rate, let keyLock):
+            if deck == activePlan?.incomingDeck { incomingRateTarget = rate }
             let currentPitch = deckGraph(for: deck).timePitchParameters.pitchCents
             deckGraph(for: deck).timePitchParameters = TimePitchParameters(
                 rate: rate,
@@ -670,7 +702,7 @@ public actor TransitionExecutionService {
             lastObservedDeckGeneration[deck] = deckGeneration(for: deck)
 
         case .play(let deck):
-            deckGraph(for: deck).play()
+            if !startOnBeat(deck) { deckGraph(for: deck).play() }
             lastObservedDeckGeneration[deck] = deckGeneration(for: deck)
 
         case .pause(let deck):

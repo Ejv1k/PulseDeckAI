@@ -75,6 +75,12 @@ public struct ResonantFilterParameters: Sendable, Equatable {
 
 /// Time-pitch / Key-lock parameters for tempo manipulation without pitch shifting.
 public struct TimePitchParameters: Sendable, Equatable {
+    /// The system time stretcher plays only multiples of 1/512 (0.2 %) and silently rounds anything else
+    /// (measured on macOS 26). Decks store the rounded value, so tempo math matches what is heard.
+    public static let rateStep: Float = 1 / 512
+
+    public static func playableRate(_ rate: Float) -> Float { (rate / rateStep).rounded() * rateStep }
+
     /// Playback rate multiplier (e.g. 0.92 to 1.08 for +/- 8% pitch range, 1.0 neutral).
     public var rate: Float
 

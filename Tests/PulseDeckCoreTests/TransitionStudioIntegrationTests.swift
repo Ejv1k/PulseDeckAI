@@ -23,7 +23,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
     }
 
     @MainActor
-    private func prepareStudio(startTrimCueA: Double = 0, analyzedExtras: [String] = []) throws {
+    private func prepareStudio(startTrimCueA: Double = 0, bpmB: Double = 120, analyzedExtras: [String] = []) throws {
         fixtureRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: fixtureRoot, withIntermediateDirectories: true)
         let trackA = fixtureRoot.appendingPathComponent("deck-a.wav")
@@ -59,7 +59,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         try coordinator.start()
 
         let entryA = try makeEntry(path: "deck-a.wav", startTrimCue: startTrimCueA)
-        let entryB = try makeEntry(path: "deck-b.wav")
+        let entryB = try makeEntry(path: "deck-b.wav", bpm: bpmB)
         var tracks = [entryA.relativePath: entryA, entryB.relativePath: entryB]
         for path in analyzedExtras {
             try createAudioFile(at: fixtureRoot.appendingPathComponent(path), duration: 30)
@@ -481,6 +481,37 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         XCTAssertEqual(appState.playLog.map(\.path), ["deck-a.wav", "deck-b.wav", "deck-c.wav"], "Played and mixed songs, in order")
     }
 
+    /// The player rounds every speed to 1/512, which alone would pull the tracks apart during a long mix.
+    @MainActor
+    func testMixHoldsTheExactTempoBetweenPlayableSteps() async throws {
+        try prepareStudio(bpmB: 122)
+        for (path, deck) in [("deck-a.wav", DeckIdentifier.deckA), ("deck-b.wav", .deckB)] {
+            appState.selectedTrackPath = path
+            appState.loadSelectedTrackIntoDeck(deck: deck)
+            await appState.waitForPendingDeckLoad(deck: deck)
+        }
+        appState.transitionMacroStyle = .beatSyncedBassSwap
+        appState.transitionPhraseBars = 8
+        appState.toggleDeckPlay(deck: .deckA)
+        await appState.executeTransition()
+        XCTAssertTrue(appState.isTransitionBusy, appState.transitionErrorMessage ?? "")
+
+        let service = coordinator.transitionExecutionService
+        let start = coordinator.deckAGraph.currentMasterPlayheadSeconds()
+        let target = 120.0 / 122.0
+        var slip = 0.0, worst = 0.0, rates: Set<Float> = []
+        for step in 1...500 { // 10 s in the driver's 20 ms ticks
+            let rate = coordinator.deckBGraph.timePitchParameters.rate
+            _ = try await service.advance(to: start + Double(step) * 0.02)
+            slip += 0.02 * (target - Double(rate))
+            worst = max(worst, abs(slip))
+            rates.insert(rate)
+        }
+        XCTAssertLessThan(worst, 0.003, "The decks stay within 3 ms of the planned tempo")
+        XCTAssertEqual(rates.count, 2, "Only the two nearest steps are used")
+        XCTAssertEqual(TimePitchParameters.playableRate(1.0012), 1 + 1.0 / 512)
+    }
+
     @MainActor
     func testManualTempoIsLimitedFollowedByTheMixAndResetByALoad() async throws {
         try prepareStudio()
@@ -490,12 +521,12 @@ final class TransitionStudioIntegrationTests: XCTestCase {
             appState.loadSelectedTrackIntoDeck(deck: deck)
             await appState.waitForPendingDeckLoad(deck: deck)
         }
-        for _ in 0..<20 { appState.nudgeDeckRate(.deckA, steps: 1) }
-        XCTAssertEqual(coordinator.deckAGraph.timePitchParameters.rate, 1.02, accuracy: 1e-5)
+        for _ in 0..<10 { appState.nudgeDeckRate(.deckA, steps: 1) }
+        XCTAssertEqual(coordinator.deckAGraph.timePitchParameters.rate, 1 + 10.0 / 512, accuracy: 1e-6)
         XCTAssertTrue(coordinator.deckAGraph.timePitchParameters.keyLockEnabled)
-        XCTAssertEqual(appState.deckRate(.deckA), 1.02, accuracy: 1e-5)
+        XCTAssertEqual(appState.deckRate(.deckA), 1 + 10.0 / 512, accuracy: 1e-6)
         appState.setDeckRate(2, deck: .deckB)
-        XCTAssertEqual(appState.deckRate(.deckB), 1.08, accuracy: 1e-5)
+        XCTAssertEqual(appState.deckRate(.deckB), 1.08, accuracy: 1e-3)
         XCTAssertFalse(appState.setDeckRate(.nan, deck: .deckB))
 
         // Same tempo on both tracks, so the incoming deck must end up exactly as fast as the outgoing one.
@@ -508,7 +539,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         XCTAssertEqual(appState.deckRate(.deckB), 1.02, accuracy: 1e-3, "The screen follows the mix")
         XCTAssertFalse(appState.setDeckRate(1, deck: .deckA), "The mix owns the tempo")
         await appState.cancelTransition()
-        XCTAssertEqual(appState.deckRate(.deckB), 1.08, accuracy: 1e-5, "A cancelled mix gives the deck its tempo back")
+        XCTAssertEqual(appState.deckRate(.deckB), 1.08, accuracy: 1e-3, "A cancelled mix gives the deck its tempo back")
 
         appState.selectedTrackPath = "deck-b.wav"
         appState.loadSelectedTrackIntoDeck(deck: .deckB)
@@ -637,9 +668,9 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         try file.write(from: buffer)
     }
 
-    private func makeEntry(path: String, startTrimCue: Double = 0) throws -> TrackCacheEntry {
+    private func makeEntry(path: String, startTrimCue: Double = 0, bpm: Double = 120) throws -> TrackCacheEntry {
         let duration = 30.0
-        let interval = 0.5
+        let interval = 60 / bpm
         let timestamps = stride(from: 0.0, to: duration, by: interval).map { $0 }
         let peaks = [Float](repeating: 0.2, count: 64)
         return TrackCacheEntry(
@@ -651,7 +682,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
             sampleRate: 44100,
             channels: 2,
             bitDepth: 16,
-            bpm: 120,
+            bpm: bpm,
             musicalKey: "8A",
             confidence: 0.95,
             waveformMetadata: WaveformMetadata(

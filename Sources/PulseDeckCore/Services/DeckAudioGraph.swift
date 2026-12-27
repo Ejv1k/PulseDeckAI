@@ -520,7 +520,7 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
             return _timePitchParameters
         }
         set {
-            let safeRate = newValue.rate.isFinite ? min(max(newValue.rate, 0.05), 32.0) : 1.0
+            let safeRate = newValue.rate.isFinite ? TimePitchParameters.playableRate(min(max(newValue.rate, 0.05), 32.0)) : 1.0
             let safePitch = newValue.pitchCents.isFinite ? min(max(newValue.pitchCents, -2400.0), 2400.0) : 0.0
             let clamped = TimePitchParameters(rate: safeRate, pitchCents: safePitch, keyLockEnabled: newValue.keyLockEnabled)
 
@@ -581,11 +581,8 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
         executeOnControlQueue {
             self.stateLock.lock()
             self._isMasterPlaying = true
-            let cueActive = self._isCueActive
             let masterQueued = self._masterSegmentQueued
-            let cueQueued = self._cueSegmentQueued
             let masterFile = self._masterAudioFile
-            let cueFile = self._cueAudioFile
             let duration = self._trackDurationSeconds
             self.stateLock.unlock()
 
@@ -602,20 +599,29 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
                 self.scheduleMasterSegment(file: masterFile, startSeconds: playhead)
             }
             self.masterPlayerNode.play()
-
-            if cueActive {
-                if !cueQueued, let cueFile {
-                    var playhead = self.currentCuePlayheadSeconds()
-                    if playhead >= duration {
-                        playhead = 0.0
-                    }
-                    self.invalidateSchedule(for: .cue)
-                    self.cuePlayerNode.stop()
-                    self.scheduleCueSegment(file: cueFile, startSeconds: playhead)
-                }
-                self.cuePlayerNode.play()
-            }
+            self.startCueIfActive()
         }
+    }
+
+    /// Headphones follow the deck's start. Control queue only.
+    private func startCueIfActive() {
+        stateLock.lock()
+        let cueActive = _isCueActive
+        let cueQueued = _cueSegmentQueued
+        let cueFile = _cueAudioFile
+        let duration = _trackDurationSeconds
+        stateLock.unlock()
+        guard cueActive else { return }
+        if !cueQueued, let cueFile {
+            var playhead = currentCuePlayheadSeconds()
+            if playhead >= duration {
+                playhead = 0.0
+            }
+            invalidateSchedule(for: .cue)
+            cuePlayerNode.stop()
+            scheduleCueSegment(file: cueFile, startSeconds: playhead)
+        }
+        cuePlayerNode.play()
     }
 
     public func pause() {
@@ -655,6 +661,29 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
             self.invalidateSchedule(for: .master)
             self.masterPlayerNode.stop()
             self.scheduleMasterSegment(file: masterFile, startSeconds: clampedSeconds)
+        }
+    }
+
+    /// Starts this deck exactly where it belongs against a playing deck. A plain `play()` is heard 30-70 ms
+    /// late, an audible flam in a beat-matched mix. The start is set a moment ahead, and this deck skips the
+    /// part of its track that moment covers. Returns false when there is no live clock to follow.
+    func playMaster(alignedTo leader: DeckAudioGraph, leaderPosition: Double, ownPosition: Double) -> Bool {
+        executeOnControlQueue {
+            guard let render = leader.masterPlayerNode.lastRenderTime, render.isHostTimeValid,
+                  leader.isMasterPlaying,
+                  let engine = masterPlayerNode.engine, engine.isRunning, !engine.isInManualRenderingMode else { return false }
+            let lead = 0.08 // Longer than reading the first buffers takes.
+            let start = AVAudioTime.seconds(forHostTime: render.hostTime) + lead
+            let leaderRate = Double(leader.timePitchParameters.rate)
+            let elapsed = (leader.currentMasterPlayheadSeconds() - leaderPosition) / leaderRate + lead
+            guard elapsed >= 0, elapsed < 1 else { return false }
+            prepareMasterPlayback(at: ownPosition + elapsed * Double(timePitchParameters.rate))
+            stateLock.lock()
+            _isMasterPlaying = true
+            stateLock.unlock()
+            masterPlayerNode.play(at: AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: start)))
+            startCueIfActive()
+            return true
         }
     }
 

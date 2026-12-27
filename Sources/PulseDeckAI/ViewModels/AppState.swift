@@ -1411,7 +1411,7 @@ public final class AppState: ObservableObject {
     public func setDeckRate(_ rate: Float, deck: DeckIdentifier) -> Bool {
         guard rate.isFinite, !isTransitionBusy, pendingSafetyLockAutomationCommands == 0,
               let coordinator = audioCoordinator else { return false }
-        let target = min(max(rate, Self.tempoRange.lowerBound), Self.tempoRange.upperBound)
+        let target = TimePitchParameters.playableRate(min(max(rate, Self.tempoRange.lowerBound), Self.tempoRange.upperBound))
         let gate = coordinator.transitionExecutionService.automationGate
         let applied = coordinator.monitor.performOnControlQueue { () -> Bool in
             let graph = deck == .deckA ? coordinator.deckAGraph : coordinator.deckBGraph
@@ -1424,9 +1424,9 @@ public final class AppState: ObservableObject {
         return true
     }
 
-    /// One press of the tempo buttons: 0.1 %, about a tenth of a BPM.
+    /// One press of the tempo buttons: the smallest change the player can make, 0.2 %.
     public func nudgeDeckRate(_ deck: DeckIdentifier, steps: Int) {
-        setDeckRate((deckRate(deck) * 1000).rounded() / 1000 + Float(steps) / 1000, deck: deck)
+        setDeckRate(deckRate(deck) + Float(steps) * TimePitchParameters.rateStep, deck: deck)
     }
 
     /// Sets the pre-fader listen (PFL) cue routing for the specified deck.

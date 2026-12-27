@@ -126,6 +126,8 @@ public struct DeckStudioView: View {
                         .lineLimit(1)
                 }
 
+                if track != nil { autoGainBadge(deck: deck).lineLimit(1) }
+
                 Spacer()
 
                 LibraryDeckLoadButton(appState: appState, deck: deck, title: title, color: color)
@@ -171,8 +173,6 @@ public struct DeckStudioView: View {
                                     .overlay(Capsule().stroke(DJTheme.border, lineWidth: 1))
                                     .help("Analyze this track for BPM, key, waveform and cues")
                             }
-
-                            autoGainBadge(deck: deck)
                         }
 
                         DeckPlayheadReader(isPlaying: isPlaying, playhead: { appState.deckPlayheadSeconds(deck) ?? 0 }) { playhead in

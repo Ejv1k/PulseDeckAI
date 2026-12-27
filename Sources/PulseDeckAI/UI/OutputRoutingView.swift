@@ -95,7 +95,8 @@ public struct OutputRoutingView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(StudioPressableStyle())
-                .help("Refresh connected audio output devices")
+                .help("Refresh speakers and headphones")
+                .accessibilityLabel("Refresh speakers and headphones")
             }
         }
     }

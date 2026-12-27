@@ -445,16 +445,16 @@ PulseDeck AI supports a dedicated secondary presentation window designed for ext
 graph TD
     VideoManager[Video Presentation Manager] --> WindowGroup[Secondary App Window: Fullscreen]
     WindowGroup --> ModeRouter{Projector Mode Selector<br/>Keys 1 - 4}
-    ModeRouter -->|Key 1| Mode1[Mode 1: Multi-Band FFT Spectrum Visualizer]
-    ModeRouter -->|Key 2| Mode2[Mode 2: Ken Burns Slideshow / Video Loops<br/>09_Visual_Backgrounds_Media]
-    ModeRouter -->|Key 3| Mode3[Mode 3: Now Playing Card & Custom Event Title]
-    ModeRouter -->|Key 4| Mode4[Mode 4: Blackout / Idle Logo Screen]
+    ModeRouter -->|Key 1| Mode1[Mode 1: Spectrum]
+    ModeRouter -->|Key 2| Mode2[Mode 2: Photos and Videos<br/>09_Visual_Backgrounds_Media]
+    ModeRouter -->|Key 3| Mode3[Mode 3: Now Playing]
+    ModeRouter -->|Key 4| Mode4[Mode 4: Blackout]
 ```
 
 ### 10.1 Four Projector Modes
 * **Mode 1 (`Key 1`):** Real-time 24-band FFT audio spectrum visualizer responding dynamically to master output frequencies with smooth peak ballistics and honest silence decay (zero audio real-time allocations, consumes existing `AudioMeterSnapshot` publications).
 * **Mode 2 (`Key 2`):** Ambient Ken Burns photo slideshow and looping background video loaded from `PulseDeck_Library/09_Visual_Backgrounds_Media`. Features bounded discovery, thumbnail downsampling (`CGImageSourceCreateThumbnailAtIndex` with a 48 MB / 20 photo RAM cache), honest idle fallback, and strictly muted `AVPlayer` instances (`volume = 0.0`) guaranteeing zero Master/Cue audio leakage.
-* **Mode 3 (`Key 3`):** Elegant "Now Playing" metadata overlay displaying on-air track title, artist, BPM, and musical key derived from active Master deck state, plus customizable wedding/event banner text.
+* **Mode 3 (`Key 3`):** Elegant "Now Playing" metadata overlay displaying on-air track title and artist derived from active Master deck state, plus customizable wedding/event banner text.
 * **Mode 4 (`Key 4`):** Complete blackout screen (`Color.black`) with zero controls or light leakage on the projector, preserving all audio playback and transport untouched.
 
 ### 10.2 Window Lifecycle & Contextual Routing

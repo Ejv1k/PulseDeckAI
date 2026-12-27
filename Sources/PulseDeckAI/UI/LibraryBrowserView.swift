@@ -435,7 +435,7 @@ public struct LibraryBrowserView: View {
 
                     // First-run guidance only; once a track is selected the row actions speak for themselves.
                     if appState.selectedTrackPath == nil {
-                        Text("Select a track, then Load A/B or drag onto a deck. Analyze locally for waveforms and beat tools; no account required.")
+                        Text("Select a track, then Load A/B or drag onto a deck. Analyze it to see the waveform and mix on the beat.")
                             .font(.system(size: 10))
                             .foregroundStyle(DJTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)

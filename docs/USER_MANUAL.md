@@ -222,11 +222,11 @@ PulseDeck AI provides a dedicated secondary video presentation window designed f
 * **Display Disconnect Safety:** If an external HDMI cable is unplugged during a set, PulseDeck AI listens for `NSApplication.didChangeScreenParametersNotification` and repositions windows without interrupting audio playback or transport.
 
 ### 4.2 Projector Modes (Keys `1` through `4`)
-* **Mode 1 (`Key 1`) — Dynamic Audio Spectrum:** Renders a 24-band FFT audio visualizer responding dynamically to Master dancefloor sound. Consumes published output meter frames with zero audio real-time allocations, decaying smoothly on silence without random noise.
-* **Mode 2 (`Key 2`) — Ken Burns Media Slideshow & Video Loops:** Smoothly pans and zooms through photos (JPG, PNG, HEIC, WEBP, TIFF) or plays looping videos (MP4, MOV, M4V) from `PulseDeck_Library/09_Visual_Backgrounds_Media`. Features bounded discovery, thumbnail downsampling (48 MB / 20 photo RAM cache), and honest idle fallback.
+* **Mode 1 (`Key 1`) — Spectrum:** Renders a 24-band FFT audio visualizer responding dynamically to Master dancefloor sound. Consumes published output meter frames with zero audio real-time allocations, decaying smoothly on silence without random noise.
+* **Mode 2 (`Key 2`) — Photos & Videos:** Slowly zooms through photos (JPG, PNG, HEIC, WEBP, TIFF; no zoom when Reduce Motion is on in macOS) or plays looping videos (MP4, MOV, M4V) from `PulseDeck_Library/09_Visual_Backgrounds_Media`. Features bounded discovery, thumbnail downsampling (48 MB / 20 photo RAM cache), and honest idle fallback.
   * **Strictly Muted Videos:** Video playback is strictly muted (`isMuted = true`, `volume = 0.0`), guaranteeing zero audio leakage into Master PA or Headphone Cue.
-* **Mode 3 (`Key 3`) — Now Playing & Event Title:** Displays an elegant title card with active track title, artist, BPM, musical key, and a customizable event banner (e.g. *"Sarah & Michael's Wedding — October 14, 2026"*).
-* **Mode 4 (`Key 4`) — Blackout Screen:** Turns the projector display completely black (`Color.black`) for speeches, dinner toasts, or formal moments, leaving DJ booth controls and audio completely uninterrupted.
+* **Mode 3 (`Key 3`) — Now Playing:** Displays a title card with active track title, artist, and a customizable event banner (e.g. *"Sarah & Michael's Wedding — October 14, 2026"*).
+* **Mode 4 (`Key 4`) — Blackout:** Turns the projector display completely black (`Color.black`) for speeches, dinner toasts, or formal moments, leaving DJ booth controls and audio completely uninterrupted.
 
 ### 4.3 Context-Sensitive Keyboard Routing
 * Keys 1–4 switch projector modes when the projector window is open.
@@ -265,10 +265,10 @@ To prevent accidental dancefloor silence during live sets:
 | **`Left / Right Arrow`** | Waveform | Nudge selected cue handle forward / backward by ±50ms | Phase 3A |
 | **`T`** | Master Bus | Toggle **Master Talkover Ducking** (800ms linear duck to 0.15 gain + mid dip) | Phase 4B |
 | **`F1` – `F8`** | Soundboard | Trigger RAM Soundboard pads 1–8 (hold `Fn`/Globe if macOS standard keys disabled) | Phase 4B |
-| **`1`** | Projector | Switch Projector to **Mode 1: Audio Spectrum Visualizer** | Phase 5A |
-| **`2`** | Projector | Switch Projector to **Mode 2: Ken Burns Media Slideshow** | Phase 5A |
-| **`3`** | Projector | Switch Projector to **Mode 3: Now Playing / Event Title** | Phase 5A |
-| **`4`** | Projector | Switch Projector to **Mode 4: True Blackout Screen** | Phase 5A |
+| **`1`** | Projector | Switch Projector to **Spectrum** | Phase 5A |
+| **`2`** | Projector | Switch Projector to **Photos & Videos** | Phase 5A |
+| **`3`** | Projector | Switch Projector to **Now Playing** | Phase 5A |
+| **`4`** | Projector | Switch Projector to **Blackout** | Phase 5A |
 | **`Cmd + Shift + P`** | Window | Open / Close Secondary Projector Window | Phase 5A |
 | **`Cmd + Ctrl + F`** | Projector | Toggle Fullscreen on active Projector Window | Phase 5A |
 | **`Cmd + R`** | Library | Rescan music library crates and refresh cache asynchronously | Phase 0 |

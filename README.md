@@ -15,7 +15,7 @@ A two-deck DJ app for macOS, written in Swift 6 and SwiftUI. It analyzes your mu
 
 - **Two decks, two outputs.** Speakers (Master) and headphones (Cue) run as separate audio engines, so you can preview the next track without it leaking into the room.
 - **Understands your tracks.** A bundled Core ML beat model ([Beat This!](https://github.com/CPJKU/beat_this)) finds beats and bars; key detection gives Camelot keys; loudness is matched to about -14 LUFS.
-- **Mixes for you.** Bass Swap, Echo Wash and Hard Cut transitions snap to the bar. Tracks at half or double tempo are matched. Auto-Pilot starts the mix at the cue you set.
+- **Mixes for you.** Bass Swap, Echo Wash and Hard Cut transitions snap to the bar. Tracks at half or double tempo are matched. Mix at Cue starts the mix at the cue you set, and Keep Mixing plays through Up Next by itself.
 - **Helps you pick.** Best match ranks the library by key and tempo, Up Next keeps a queue (it survives a restart), a bridge track can be suggested when two songs clash, and tracks you already played tonight are marked.
 - **Event extras.** Eight-pad soundboard (F1-F8), talkover ducking (T), a projector window with spectrum, slideshow and now-playing screens, and a Safety Lock against accidental track swaps.
 - **System, Light or Dark** appearance (View > Appearance). The projector always stays dark.
@@ -38,7 +38,7 @@ scripts/package_app.sh           # builds dist/PulseDeck AI.app and a DMG
 
 1. **File > Open Library...** and choose a folder with one subfolder per crate (genre, night, mood). Audio files can be mp3, wav, flac, m4a, aiff or aac.
 2. Press **Analyze** on a track (or **Analyze All** for the crate). Results are cached next to the library in `.pulsedeck_ai_cache.json`.
-3. Select a track and **Load** it on Deck A or B, choose a transition and length, and press **Execute** or **Arm** for Auto-Pilot.
+3. Select a track and **Load** it on Deck A or B, choose a transition and length, and press **Mix Now** or **Mix at Cue**. **Keep Mixing** goes on with the songs in Up Next.
 
 The full keyboard map and event tips are in the [user manual](docs/USER_MANUAL.md).
 

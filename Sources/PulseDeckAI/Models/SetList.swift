@@ -19,12 +19,14 @@ enum SetList {
     static func text(_ log: [PlayedTrack], locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         guard let first = log.first else { return "" }
         var day = Date.FormatStyle(date: .long, time: .omitted, locale: locale)
-        var time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)
         day.timeZone = timeZone
+        let time = DateFormatter()
+        time.locale = Locale(identifier: "en_US_POSIX") // Always HH:mm, so the lines align on every Mac.
         time.timeZone = timeZone
+        time.dateFormat = "HH:mm"
         let lines = log.enumerated().map { index, track in
             let title = LibraryTrackTitle.display((track.path as NSString).lastPathComponent)
-            return "\(index + 1).  \(track.startedAt.formatted(time))  \(title)"
+            return "\(index + 1).  \(time.string(from: track.startedAt))  \(title)"
         }
         return (["Set list, \(first.startedAt.formatted(day))", ""] + lines).joined(separator: "\n") + "\n"
     }
@@ -41,7 +43,11 @@ enum SetList {
         day = day.year().month().day()
         panel.nameFieldStringValue = "Set list \(first.startedAt.formatted(day)).txt"
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        try Data(text(log).utf8).write(to: url, options: .atomic)
+        try write(log, to: url)
         return url
+    }
+
+    static func write(_ log: [PlayedTrack], to url: URL) throws {
+        try Data(text(log).utf8).write(to: url, options: .atomic)
     }
 }

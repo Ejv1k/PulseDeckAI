@@ -165,8 +165,13 @@ final class LibraryDeckWorkflowTests: XCTestCase {
         XCTAssertTrue(f.app.loadTrack(relativePath: f.path, deck: .deckB))
         f.app.toggleDeckPlay(deck: .deckB)
         XCTAssertEqual(f.app.playLog.map(\.path), [f.path, f.path], "The same song played again is a second line")
+        XCTAssertTrue(f.app.stopDeck(deck: .deckA))
         f.app.startNewSet()
         XCTAssertTrue(f.app.playLog.isEmpty)
+        for _ in 0..<2 { f.app.toggleDeckPlay(deck: .deckB) } // still the old set's song
+        XCTAssertTrue(f.app.playLog.isEmpty)
+        f.app.toggleDeckPlay(deck: .deckA)
+        XCTAssertEqual(f.app.playLog.count, 1, "A rehearsed song that opens the new set counts")
     }
 
     func testSetListTextAndOldSavedSets() throws {
@@ -176,6 +181,10 @@ final class LibraryDeckWorkflowTests: XCTestCase {
         let text = SetList.text(log, locale: Locale(identifier: "en_GB"), timeZone: try XCTUnwrap(TimeZone(identifier: "UTC")))
         XCTAssertEqual(text, "Set list, 23 December 2026\n\n1.  04:26  ABBA - Gimme!\n2.  04:30  Daft Punk - One More Time\n")
         XCTAssertEqual(SetList.text([]), "")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try SetList.write(log, to: file)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), SetList.text(log))
         let old = try JSONDecoder().decode(SavedSet.self, from: Data(#"{"upNext":["a"],"played":["b"]}"#.utf8))
         XCTAssertEqual(old.played, ["b"])
         XCTAssertNil(old.log)

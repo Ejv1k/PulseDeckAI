@@ -179,6 +179,8 @@ public final class AppState: ObservableObject {
     private(set) var playLog: [PlayedTrack] = []
     /// Decks whose current load is already in the log, so pause and resume count once.
     private var loggedDecks: Set<DeckIdentifier> = []
+    /// When the running mix brought its song in; the song is logged only once the mix completes.
+    private var mixStartedAt: Date?
     /// Deck a running transition fades out; after completion it is free for the next queued track.
     private var transitionOutgoingDeck: DeckIdentifier?
     private var upNextLoadTask: Task<Void, Never>?
@@ -385,7 +387,8 @@ public final class AppState: ObservableObject {
     /// Forgets what already played, so Best match and bridges treat every track as fresh again. Up Next stays.
     public func startNewSet() {
         playLog = []
-        loggedDecks = []
+        // A song still playing belongs to the old set; a stopped one counts again when it opens the new set.
+        loggedDecks.formIntersection([isDeckAPlaying ? .deckA : nil, isDeckBPlaying ? .deckB : nil].compactMap { $0 })
         playedTonight = []
     }
 
@@ -1356,9 +1359,9 @@ public final class AppState: ObservableObject {
 
     func markPlayedForTesting(_ path: String) { playedTonight.insert(path) }
 
-    private func markPlayed(_ deck: DeckIdentifier) {
+    private func markPlayed(_ deck: DeckIdentifier, at start: Date = Date()) {
         guard let path = (deck == .deckA ? deckATrack : deckBTrack)?.relativePath else { return }
-        if loggedDecks.insert(deck).inserted { playLog.append(PlayedTrack(path: path, startedAt: Date())) }
+        if loggedDecks.insert(deck).inserted { playLog.append(PlayedTrack(path: path, startedAt: start)) }
         playedTonight.insert(path)
     }
 
@@ -1715,16 +1718,23 @@ public final class AppState: ObservableObject {
         switch snapshot.state {
         case .armed, .inProgress:
             if let outgoing = snapshot.outgoingDeck { transitionOutgoingDeck = outgoing }
+            if case .inProgress = snapshot.state { mixStartedAt = mixStartedAt ?? Date() } else { mixStartedAt = nil }
         case .completed:
             // The outgoing deck was stopped by the transition; line up the next track on it.
             // Counted at completion, so a cancelled transition does not mark the incoming track.
-            if completedJustNow, let incoming = snapshot.incomingDeck { markPlayed(incoming) }
+            if completedJustNow {
+                if let incoming = snapshot.incomingDeck { markPlayed(incoming, at: mixStartedAt ?? Date()) }
+                // Mixing back to the same loaded song later is a new line.
+                if let outgoing = transitionOutgoingDeck ?? snapshot.outgoingDeck { loggedDecks.remove(outgoing) }
+            }
             if completedJustNow, let deck = transitionOutgoingDeck ?? snapshot.outgoingDeck, !upNext.isEmpty {
                 loadUpNext(into: deck)
             }
             transitionOutgoingDeck = nil
+            mixStartedAt = nil
         case .cancelled, .idle:
             transitionOutgoingDeck = nil
+            mixStartedAt = nil
         }
         assign(\.transitionProgress, min(max(snapshot.progress.isFinite ? snapshot.progress : 0.0, 0.0), 1.0))
         assign(\.isAutoPilotArmed, snapshot.isAutoPilotArmed)

@@ -93,14 +93,14 @@ public struct DeckStudioView: View {
 
     @ViewBuilder
     private func mixCountdown(track: TrackCacheEntry, playhead: Double) -> some View {
-        if let bars = MixCountdown.barsRemaining(playhead: playhead, mixOut: track.cueMarkers.mixOutCue, bpm: track.bpm * 4 / track.beatsPerBar) {
+        if let bars = MixCountdown.barsRemaining(playhead: playhead, mixOut: appState.nextMixStart(track, playhead: playhead), bpm: track.bpm * 4 / track.beatsPerBar) {
             Text(bars <= 1 ? "Mix now" : "Mix in \(bars) bars")
                 .font(.system(size: 10, weight: .semibold))
                 .lineLimit(1)
                 .fixedSize()
                 .monospacedDigit()
                 .foregroundColor(bars <= 8 ? DJTheme.statusWarning : DJTheme.textSecondary)
-                .help("Bars until this track reaches its mix-out cue")
+                .help("Bars until the mix should start, so that it ends with this track")
         }
     }
 
@@ -467,7 +467,7 @@ public struct DeckStudioView: View {
                 .disabled(appState.isAutoPilotArmed ? false : (appState.autoPilotReadinessMessage != nil || appState.isTransitionBusy))
                 .help(appState.isAutoPilotArmed
                     ? "Cancel the waiting transition"
-                    : (appState.autoPilotReadinessMessage ?? "Start the transition by itself when the playing track reaches its mix-out cue"))
+                    : (appState.autoPilotReadinessMessage ?? "Start the mix by itself, early enough to end with the playing track"))
 
                 KeepMixingButton(appState: appState)
 
@@ -497,12 +497,14 @@ public struct DeckStudioView: View {
 
             HStack(spacing: 8) {
                 // Readable at a glance: what the transition will do, or why it can't yet.
-                Text(appState.transitionReadinessText)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(appState.transitionIsReady ? DJTheme.master : DJTheme.textSecondary)
-                    .lineLimit(1)
-                    .layoutPriority(1)
-                    .help(appState.transitionReadinessText)
+                if !appState.isAutoPilotArmed { // Then it would describe Mix Now, not the mix that waits.
+                    Text(appState.transitionReadinessText)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(appState.transitionIsReady ? DJTheme.master : DJTheme.textSecondary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                        .help(appState.transitionReadinessText)
+                }
 
                 if let style = appState.suggestedTransitionStyle {
                     Button("Use \(style.displayName)") { appState.transitionMacroStyle = style }
@@ -514,7 +516,7 @@ public struct DeckStudioView: View {
                 if appState.isTransitionRunning {
                     MixProgressView(levels: appState.mixLevels)
                 } else if appState.isAutoPilotArmed {
-                    Text("Auto Mix waits for the cue")
+                    Text("The mix starts by itself")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(DJTheme.textAccent)
                 }

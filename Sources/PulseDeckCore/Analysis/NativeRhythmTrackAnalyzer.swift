@@ -8,7 +8,7 @@ import Foundation
 public struct NativeRhythmTrackAnalyzer: Sendable {
     /// Distinct version identifier explicitly documenting the model, checkpoint,
     /// fixed 1500-frame context padding adaptation, and FP32 precision.
-    public static let analyzerVersion = "model-beatthis-small0-fixed1500-fp32-phrase1-key1-grid3-sing1-mix1"
+    public static let analyzerVersion = "model-beatthis-small0-fixed1500-fp32-phrase1-key1-grid3-sing1-mix2"
 
     private let waveformBinLimit = 4_096
     // The model path holds the whole track plus its spectrogram in memory; 30 min keeps peak use near 1 GB.
@@ -310,8 +310,9 @@ extension NativeRhythmTrackAnalyzer {
 
     /// Bars per phrase. Most dance and pop music moves in 8-bar phrases.
     static let barsPerPhrase = 8
-    /// Bars left after `mixOut` for the transition itself.
-    static let transitionBars = 16
+    /// Bars left after `mixOut` for the shortest blend; a longer one starts earlier (`TrackCacheEntry.mixStart`).
+    /// More would cost the last chorus: with 16, two of seven hits ended at 63 %.
+    static let transitionBars = 8
 
     /// Mix-out phrase start: the latest candidate, unless it falls on clear singing and an earlier one (at
     /// most 2 phrases back) has at least 30 % less singing in the phrase that follows, so the blend starts outside singing

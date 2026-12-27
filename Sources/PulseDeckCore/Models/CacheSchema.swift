@@ -144,9 +144,13 @@ public struct BeatGrid: Codable, Sendable, Equatable {
     /// Bar starts: stored downbeats that sit on a beat (sorted, deduplicated), otherwise every
     /// 4th beat (assumes 4/4 from beat 0). Hand-edited or partial downbeats fall back safely.
     public var barTimestamps: [Double] {
-        let onBeat = Set(downbeatTimestamps ?? []).filter { downbeat in
-            downbeat.isFinite && beatTimestamps.contains { abs($0 - downbeat) <= 0.02 }
-        }.sorted()
+        let beats = beatTimestamps.filter(\.isFinite).sorted()
+        var beat = 0
+        // Both lists are sorted, so one pass is enough: the mix countdown reads this while a track plays.
+        let onBeat = Set(downbeatTimestamps ?? []).filter(\.isFinite).sorted().filter { downbeat in
+            while beat < beats.count, beats[beat] < downbeat, abs(beats[beat] - downbeat) > 0.02 { beat += 1 }
+            return beat < beats.count && abs(beats[beat] - downbeat) <= 0.02
+        }
         if onBeat.count >= 2 { return onBeat }
         return stride(from: 0, to: beatTimestamps.count, by: 4).map { beatTimestamps[$0] }
     }

@@ -412,8 +412,8 @@ PulseDeck AI codifies three automated transition contracts and two performance m
 * **Execution Architecture:**
   1. `AppState.buildTransitionRequest` constructs a `TransitionRequest` from the two currently loaded decks, the DJ-selected `transitionMacroStyle` (`beatSyncedBassSwap`, `filterEchoWash`, or `hardCutOnDrop`), and `transitionPhraseBars` (`8`, `16`, or `32` bars).
   2. `toggleAutoPilot()` arms this pre-configured request with `TransitionExecutionService.armAutoPilot(request:)`.
-  3. The transition service monitors the active outgoing deck's playhead against its cached `mixOutCue`.
-  4. When the outgoing playhead crosses `mixOutCue`, the service dispatches the armed transition request, executing the chosen macro across the selected phrase duration.
+  3. The transition service monitors the active outgoing deck's playhead against the request's trigger position: `mixOutCue`, or whole 8-bar phrases earlier when the phrase would not end before `endTrimCue` (`TrackCacheEntry.mixStart`). A length that does not fit or had to start already is shortened to 16 or 8 bars. Hard Cut always uses `mixOutCue`, and a cue set by hand never moves.
+  4. When the outgoing playhead crosses the trigger position, the service dispatches the armed transition request, executing the chosen macro across the chosen or shortened length.
   5. Upon completion, the incoming deck becomes the active on-air deck, and Auto-Pilot disarms.
 * **One-Shot Scope:** Auto-Pilot executes exactly one transition per arming. It does not query an AI advisor or heuristically choose transition strategies dynamically at the cue point, nor does it autonomously load tracks or perform continuous unattended multi-track mixing.
 * **DJ Controls:** Arming, disarming, and aborting are controlled via the UI buttons (`ARM` / `DISARM` / `CANCEL`) in the Deck Studio transition panel.

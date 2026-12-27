@@ -289,7 +289,7 @@ public final class AppState: ObservableObject {
         assign(\.shownMixReadiness, [transitionReadinessMessage, autoPilotReadinessMessage, suggestedTransitionStyle?.displayName])
     }
 
-    private func readinessMessage(autoPilot: Bool, style: TransitionMacroStyle? = nil) -> String? {
+    private func readinessMessage(autoPilot: Bool, style: TransitionMacroStyle? = nil, bars: Int? = nil) -> String? {
         let style = style ?? transitionMacroStyle
         guard let coordinator = audioCoordinator else { return "Audio is not available" }
         guard coordinator.masterAudioEngine.isRunning else { return "Speakers are stopped" }
@@ -328,7 +328,7 @@ public final class AppState: ObservableObject {
             break
         }
         do {
-            let request = try buildTransitionRequest(coordinator: coordinator, autoPilot: autoPilot, style: style)
+            let request = try buildTransitionRequest(coordinator: coordinator, autoPilot: autoPilot, style: style, bars: bars)
             _ = try planner.plan(request)
             return nil
         } catch {
@@ -344,7 +344,7 @@ public final class AppState: ObservableObject {
             let canMix = keepMixingStyles.contains {
                 readinessMessage(autoPilot: true, style: $0) == nil || readinessMessage(autoPilot: false, style: $0) == nil
             }
-            if canMix { return "The next song mixes in at the cue" }
+            if canMix { return "The next song mixes in by itself" }
         }
         return readyText
     }
@@ -1634,14 +1634,14 @@ public final class AppState: ObservableObject {
     /// Starts the selected macro from the outgoing deck's current playhead.
     public func executeTransition() async { await startMix(style: nil) }
 
-    private func startMix(style: TransitionMacroStyle?) async {
+    private func startMix(style: TransitionMacroStyle?, bars: Int? = nil) async {
         pendingSafetyLockAutomationCommands += 1
         defer { pendingSafetyLockAutomationCommands -= 1 }
         do {
             guard let coordinator = audioCoordinator else {
                 throw TransitionExecutionServiceError.invalidRequest("Audio coordinator unavailable")
             }
-            let request = try makeTransitionRequest(coordinator: coordinator, autoPilot: false, style: style)
+            let request = try makeTransitionRequest(coordinator: coordinator, autoPilot: false, style: style, bars: bars)
             let service = coordinator.transitionExecutionService
             if let beforeStart = safetyLockBeforeTransitionStartForTesting { await beforeStart() }
             _ = try await service.startTransition(request: request)
@@ -1708,19 +1708,21 @@ public final class AppState: ObservableObject {
     private func makeTransitionRequest(
         coordinator: AudioEngineCoordinator,
         autoPilot: Bool,
-        style: TransitionMacroStyle?
+        style: TransitionMacroStyle?,
+        bars: Int? = nil
     ) throws -> TransitionRequest {
-        let readiness = readinessMessage(autoPilot: autoPilot, style: style)
+        let readiness = readinessMessage(autoPilot: autoPilot, style: style, bars: bars)
         guard readiness == nil else {
             throw TransitionExecutionServiceError.invalidRequest(readiness ?? "Transition is not ready")
         }
-        return try buildTransitionRequest(coordinator: coordinator, autoPilot: autoPilot, style: style ?? transitionMacroStyle)
+        return try buildTransitionRequest(coordinator: coordinator, autoPilot: autoPilot, style: style ?? transitionMacroStyle, bars: bars)
     }
 
     private func buildTransitionRequest(
         coordinator: AudioEngineCoordinator,
         autoPilot: Bool,
-        style macroStyle: TransitionMacroStyle
+        style macroStyle: TransitionMacroStyle,
+        bars: Int?
     ) throws -> TransitionRequest {
         let outgoingDeck: DeckIdentifier = coordinator.deckAGraph.isMasterPlaying ? .deckA : .deckB
         let incomingDeck: DeckIdentifier = outgoingDeck == .deckA ? .deckB : .deckA
@@ -1732,19 +1734,22 @@ public final class AppState: ObservableObject {
         let outgoingGraph = outgoingDeck == .deckA ? coordinator.deckAGraph : coordinator.deckBGraph
         let outgoingDescriptor = TrackTransitionDescriptor(deck: outgoingDeck, cacheEntry: outgoingEntry)
         let incomingDescriptor = TrackTransitionDescriptor(deck: incomingDeck, cacheEntry: incomingEntry)
+        let playhead = outgoingGraph.currentMasterPlayheadSeconds()
+        let automatic = autoPilot ? automaticMix(outgoingEntry, style: macroStyle, playhead: playhead) : nil
+        let bars = automatic?.bars ?? bars ?? transitionPhraseBars
         let style: TransitionStyle
         switch macroStyle {
         case .beatSyncedBassSwap:
-            style = .beatSyncedBassSwap(bars: transitionPhraseBars, allowFallbackToFilter: false)
+            style = .beatSyncedBassSwap(bars: bars, allowFallbackToFilter: false)
         case .filterEchoWash:
             let bpm = outgoingEntry.bpm.isFinite && (40...360).contains(outgoingEntry.bpm) ? outgoingEntry.bpm : 120.0
-            let duration = Double(transitionPhraseBars) * outgoingEntry.beatsPerBar * 60.0 / bpm
+            let duration = Double(bars) * outgoingEntry.beatsPerBar * 60.0 / bpm
             style = .filterEchoWash(durationSeconds: duration, echoSend: 0.5)
         case .hardCutOnDrop:
-            style = .hardCutOnDrop(bars: transitionPhraseBars, allowFallbackToFilter: false)
+            style = .hardCutOnDrop(bars: bars, allowFallbackToFilter: false)
         }
 
-        var trigger = autoPilot ? nil : outgoingGraph.currentMasterPlayheadSeconds()
+        var trigger = autoPilot ? nil : playhead
         // A hard cut needs a moment to set its start; a downbeat closer than that would come in late.
         if case .hardCutOnDrop = style {
             trigger = trigger.map { $0 + TransitionExecutionService.cutLead * Double(outgoingGraph.timePitchParameters.rate) }
@@ -1752,14 +1757,11 @@ public final class AppState: ObservableObject {
         guard autoPilot || (trigger?.isFinite == true) else {
             throw TransitionExecutionServiceError.invalidRequest("Outgoing playhead is unavailable")
         }
-        if autoPilot {
-            let playhead = outgoingGraph.currentMasterPlayheadSeconds()
-            guard playhead.isFinite, playhead < outgoingEntry.cueMarkers.mixOutCue else {
-                throw TransitionExecutionServiceError.playheadPastTrigger(
-                    current: playhead,
-                    trigger: outgoingEntry.cueMarkers.mixOutCue
-                )
+        if let start = automatic?.start {
+            guard playhead.isFinite, playhead < start else {
+                throw TransitionExecutionServiceError.playheadPastTrigger(current: playhead, trigger: start)
             }
+            trigger = start
         }
 
         return TransitionRequest(
@@ -1769,6 +1771,28 @@ public final class AppState: ObservableObject {
             triggerPositionSeconds: trigger,
             outgoingPlaybackRate: outgoingGraph.timePitchParameters.rate
         )
+    }
+
+    /// Where a mix that starts by itself begins, and how long it is: the chosen length, or a shorter one
+    /// when the chosen one doesn't fit into the song or had to start already.
+    private func automaticMix(_ track: TrackCacheEntry, style: TransitionMacroStyle, playhead: Double) -> (start: Double, bars: Int) {
+        guard style != .hardCutOnDrop else { return (track.cueMarkers.mixOutCue, transitionPhraseBars) }
+        var mix = (start: track.cueMarkers.mixOutCue, bars: transitionPhraseBars)
+        for bars in mixLengths {
+            guard let start = track.mixStart(bars: bars, timed: style == .filterEchoWash) else { continue }
+            mix = (start, bars)
+            if mix.start - playhead > 0.5 { break } // Closer than that is too late to set it.
+        }
+        return mix
+    }
+
+    /// The chosen length first, then the shorter ones.
+    private var mixLengths: [Int] { [transitionPhraseBars] + [16, 8].filter { $0 < transitionPhraseBars } }
+
+    /// What the bar countdown of the playing song counts to: the mix that is set, else the one the chosen style would make.
+    func nextMixStart(_ track: TrackCacheEntry, playhead: Double) -> Double {
+        if case .armed(let request, let trigger) = activeTransitionState, request.outgoingTrack.deck == (isDeckAPlaying ? .deckA : .deckB) { return trigger }
+        return automaticMix(track, style: transitionMacroStyle, playhead: playhead).start
     }
 
     private func trackEntry(for deck: DeckIdentifier) -> TrackCacheEntry? {
@@ -1951,20 +1975,32 @@ public final class AppState: ObservableObject {
         analyzeForMixing()
         guard deckLoadRequestIDs[free] == nil else { return }
         let graph = playing == .deckA ? coordinator.deckAGraph : coordinator.deckBGraph
-        let secondsToCue = trackEntry(for: playing).map { $0.cueMarkers.mixOutCue - graph.currentMasterPlayheadSeconds() }
+        let playhead = graph.currentMasterPlayheadSeconds()
+        let track = trackEntry(for: playing)
+        func secondsToMix(_ style: TransitionMacroStyle) -> Double {
+            track.map { automaticMix($0, style: style, playhead: playhead).start - playhead } ?? .infinity
+        }
+        let isNear = keepMixingStyles.contains { secondsToMix($0) <= keepMixingLead }
         let freePath = (free == .deckA ? deckATrack : deckBTrack)?.relativePath
         guard hasNewSong(on: free) else {
             // A song the DJ started and paused may still be wanted; it makes room only when the mix is near.
             let isDone = freePath == nil || freePath == finishedTracks[free]
-            if !upNext.isEmpty, isDone || (secondsToCue ?? .infinity) <= keepMixingLead { loadUpNext(into: free) }
+            if !upNext.isEmpty, isDone || isNear { loadUpNext(into: free) }
             return
         }
         let pair = [(playing == .deckA ? deckATrack : deckBTrack)?.relativePath, freePath]
-        guard let secondsToCue, secondsToCue <= keepMixingLead, pair != failedMix else { return }
-        // The DJ's style first; two songs it can't join get one that can.
-        let waits = secondsToCue > 0.5
-        guard let style = keepMixingStyles.first(where: { readinessMessage(autoPilot: waits, style: $0) == nil }) else { return }
-        if waits { await toggleAutoPilot(style: style) } else { await startMix(style: style) }
+        guard let track, isNear, pair != failedMix else { return }
+        // The DJ's style first; two songs it can't join get one that can. Before the cue a mix always waits for its start.
+        let waits = track.cueMarkers.mixOutCue - playhead > 0.5
+        if waits {
+            guard let style = keepMixingStyles.first(where: { secondsToMix($0) > 0.5 && readinessMessage(autoPilot: true, style: $0) == nil }),
+                  secondsToMix(style) <= keepMixingLead else { return }
+            await toggleAutoPilot(style: style)
+        } else {
+            let mixes = keepMixingStyles.flatMap { style in mixLengths.map { (style: style, bars: $0) } }
+            guard let mix = mixes.first(where: { readinessMessage(autoPilot: false, style: $0.style, bars: $0.bars) == nil }) else { return }
+            await startMix(style: mix.style, bars: mix.bars)
+        }
         if transitionErrorMessage != nil { failedMix = pair } // The message says why.
         if !keepsMixing, isAutoPilotArmed { await toggleAutoPilot(style: nil) } // Turned off meanwhile.
     }

@@ -196,8 +196,8 @@ Performance transitions are configured and triggered via the **TRANSITION** cont
     1. **Load Both Decks:** Ensure the outgoing track is loaded on one deck and the incoming track on the other.
     2. **Start Outgoing Deck:** Begin playing the outgoing track to Master.
     3. **Configure Transition:** Select the desired macro style (`Bass Swap`, `Filter Echo Wash`, or `Hard Cut`) and phrase length (`8`, `16`, or `32` bars) in the transition strip.
-    4. **Click `ARM`:** `AppState.buildTransitionRequest` packages the loaded tracks, macro style, and phrase bars into an armed transition request targeting the outgoing track's `mixOutCue`. The status updates to `AUTOPILOT ARMED AT MIX OUT`.
-    5. **Automated Trigger:** When the outgoing track's playhead crosses its `mixOutCue`, the system triggers the armed transition automatically.
+    4. **Click `ARM`:** `AppState.buildTransitionRequest` packages the loaded tracks, macro style, and phrase bars into an armed transition request targeting the outgoing track's `mixOutCue`. When the chosen phrase would not end before the track does, the transition starts whole 8-bar phrases earlier; when it is too late for that, a shorter phrase is used. A cue you set yourself never moves. The status updates to `AUTOPILOT ARMED AT MIX OUT`.
+    5. **Automated Trigger:** When the outgoing track's playhead crosses that point, the system triggers the armed transition automatically.
     6. **Transition Completion:** The incoming track takes over on-air playback, and Auto-Pilot disarms automatically.
     7. **Disarm / Cancel:** To disarm before reaching the cue, click `DISARM`. To abort an active transition in progress and restore the outgoing deck, click `CANCEL`.
 

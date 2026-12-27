@@ -121,8 +121,8 @@ public enum TransitionExecutionServiceError: LocalizedError, Sendable, Equatable
             return "Playback on \(deck.rawValue) is not active."
         case .rateMismatch(let expected, let actual):
             return "Playback rate mismatch: expected \(expected)x, live deck rate is \(actual)x."
-        case .playheadPastTrigger(let current, let trigger):
-            return "Current playhead \(current)s is already past trigger position \(trigger)s."
+        case .playheadPastTrigger:
+            return "Too late to wait for the mix point. Use Mix Now."
         case .nonFinitePlayhead(let val):
             return "Playhead position must be finite, got: \(val)"
         case .incompatibleCrossfaderRouting(let deck, let crossfaderPosition):

@@ -26,7 +26,7 @@ struct KeepMixingButton: View {
         .fixedSize()
         .help(isOn
             ? "Stop after this song"
-            : "Play through Up Next by itself. Each song mixes in at the cue, or right away if the cue has passed.")
+            : "Play through Up Next by itself. Each song mixes in as the one before it ends, or right away if its cue has passed.")
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

@@ -217,8 +217,6 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         await appState.waitForPendingDeckLoad(deck: .deckB)
         appState.toggleDeckPlay(deck: .deckA)
 
-        appState.transitionPhraseBars = 16
-        XCTAssertNotNil(appState.autoPilotReadinessMessage)
         appState.transitionPhraseBars = 8
         XCTAssertNil(appState.autoPilotReadinessMessage)
         await appState.toggleAutoPilot()
@@ -274,13 +272,12 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         XCTAssertEqual(rejectedManual.state, .idle)
 
         appState.transitionPhraseBars = 16
-        XCTAssertNotNil(appState.autoPilotReadinessMessage, "A future plan extending beyond end trim must still be rejected")
         await appState.toggleAutoPilot()
-        XCTAssertNotNil(appState.transitionErrorMessage)
+        let shortened = await coordinator.transitionExecutionService.currentSnapshot()
+        let shortPlan = try TransitionPlanner().plan(try XCTUnwrap(shortened.armedRequest))
+        XCTAssertEqual(shortPlan.endTimestampSeconds, 26, accuracy: 0.001, "16 bars would run past the end trim, so 8 are used")
+        await appState.toggleAutoPilot()
         XCTAssertFalse(appState.isAutoPilotArmed)
-        let rejectedAutoPilot = await coordinator.transitionExecutionService.currentSnapshot()
-        XCTAssertEqual(rejectedAutoPilot.state, .idle)
-        XCTAssertNil(rejectedAutoPilot.armedRequest)
 
         appState.transitionPhraseBars = 8
         XCTAssertNil(appState.autoPilotReadinessMessage, "ARM must validate the future mix-out plan independently")
@@ -639,6 +636,36 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         while !appState.isDeckBPlaying, ContinuousClock.now < started { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(appState.isDeckBPlaying, "The next song starts anyway")
         await appState.toggleKeepMixing()
+    }
+
+    @MainActor
+    func testAnAutomaticMixTooLongForTheSongGetsShorterInsteadOfCutting() async throws {
+        try prepareStudio() // 30 s songs: only 8 bars (16 s) fit after the cue at 10 s.
+        appState.selectedTrackPath = "deck-a.wav"
+        appState.loadSelectedTrackIntoDeck(deck: .deckA)
+        await appState.waitForPendingDeckLoad(deck: .deckA)
+        appState.addToUpNext("deck-b.wav")
+        appState.transitionMacroStyle = .beatSyncedBassSwap
+        appState.transitionPhraseBars = 32
+        appState.toggleDeckPlay(deck: .deckA)
+        await appState.toggleKeepMixing()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(8))
+        while !appState.isAutoPilotArmed, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        guard case .armed(let request, let start) = appState.activeTransitionState else { return XCTFail("Waits for its start") }
+        XCTAssertEqual(request.style, .beatSyncedBassSwap(bars: 8, allowFallbackToFilter: false))
+        XCTAssertEqual(start, 10, accuracy: 0.001)
+        XCTAssertEqual(appState.nextMixStart(try XCTUnwrap(appState.deckATrack), playhead: 0), start, "The countdown shows the same")
+        XCTAssertEqual(appState.transitionPhraseBars, 32, "The DJ's choice stays")
+        await appState.toggleKeepMixing()
+
+        appState.setMasterSafetyLockEnabled(false)
+        XCTAssertTrue(appState.seekDeck(deck: .deckA, to: 11)) // The cue has passed, so the mix starts at once.
+        await appState.toggleKeepMixing()
+        let late = ContinuousClock.now.advanced(by: .seconds(8))
+        while !appState.isTransitionRunning, ContinuousClock.now < late { try await Task.sleep(for: .milliseconds(20)) }
+        let running = await coordinator.transitionExecutionService.currentSnapshot().activePlan
+        XCTAssertEqual(running?.style, .beatSyncedBassSwap(bars: 8, allowFallbackToFilter: false))
+        await appState.cancelTransition()
     }
 
     @MainActor

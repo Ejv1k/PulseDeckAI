@@ -42,6 +42,26 @@ final class CompoundMeterTests: XCTestCase {
         XCTAssertFalse(entry("nodownbeats.mp3", bpm: 125, beatsPerBar: nil).beatGrid.isCompoundMeter)
     }
 
+    func testLongMixesStartWholePhrasesBeforeTheCueSoTheyEndWithTheSong() {
+        var track = entry("pop.mp3", bpm: 120, beatsPerBar: 4) // One bar lasts 2 s; the song ends at 235 s.
+        let cue = track.beatGrid.barTimestamps.first { $0 >= 210 }!
+        track.cueMarkers.mixOutCue = cue
+        XCTAssertEqual(track.mixStart(bars: 8), cue)
+        XCTAssertEqual(track.mixStart(bars: 16) ?? 0, cue - 16, accuracy: 0.001)
+        XCTAssertEqual(track.mixStart(bars: 32) ?? 0, cue - 48, accuracy: 0.001)
+        XCTAssertEqual(track.mixStart(bars: 16, timed: true) ?? 0, cue - 16, accuracy: 0.001)
+        var waltz = entry("waltz.mp3", bpm: 120, beatsPerBar: 3) // Real bars last 1.5 s, so 32 of them take 48 s.
+        waltz.cueMarkers.endTrimCue = 200
+        XCTAssertEqual(waltz.mixStart(bars: 32), waltz.beatGrid.barTimestamps.first { $0 >= 150 })
+        var byHand = track
+        byHand.manualOverrides = ManualOverrides(overriddenFields: ["cueMarkers"])
+        XCTAssertEqual(byHand.mixStart(bars: 8), cue)
+        XCTAssertNil(byHand.mixStart(bars: 32), "The DJ's own cue never moves")
+        track.cueMarkers.vocalEntryCue = 200
+        track.cueMarkers.startTrimCue = 200
+        XCTAssertNil(track.mixStart(bars: 32), "No room at all")
+    }
+
     func testMeterMismatchIsNotATempoMatchAndBlocksBassSwapOnly() throws {
         let ballad = entry("perfect.mp3", bpm: 187.5, beatsPerBar: 6)
         let fast44 = entry("fast.mp3", bpm: 187.5, beatsPerBar: 4)

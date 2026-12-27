@@ -83,6 +83,8 @@ public final class AudioMeterSnapshotDistributor: ObservableObject {
     private func latest(_ role: AudioEngineRole, current: AudioMeterSnapshot?) -> AudioMeterSnapshot? {
         if let fresh = readSnapshot(role) {
             emptyPolls[role] = 0
+            // Only the clock differs between two silent frames; publishing them would redraw the meters all evening.
+            if fresh.peak == 0, let current, current.peak == 0 { return current }
             return fresh
         }
         emptyPolls[role, default: 0] += 1

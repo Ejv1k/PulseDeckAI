@@ -92,6 +92,34 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         appState.transitionMacroStyle = .filterEchoWash
         XCTAssertTrue(appState.transitionIsReady)
         XCTAssertNil(appState.suggestedTransitionStyle)
+        await appState.toggleAutoPilot()
+        XCTAssertTrue(appState.isAutoPilotArmed)
+        appState.transitionMacroStyle = .beatSyncedBassSwap
+        XCTAssertNil(appState.suggestedTransitionStyle, "No suggestion while a mix is waiting")
+    }
+
+    @MainActor
+    func testMixControlsRedrawOnceWhenThePlayingTrackBecomesMixable() async throws {
+        try prepareStudio(startTrimCueA: 2)
+        for (path, deck) in [("deck-a.wav", DeckIdentifier.deckA), ("deck-b.wav", .deckB)] {
+            appState.selectedTrackPath = path
+            appState.loadSelectedTrackIntoDeck(deck: deck)
+            await appState.waitForPendingDeckLoad(deck: deck)
+        }
+        appState.transitionPhraseBars = 8
+        appState.toggleDeckPlay(deck: .deckA)
+        XCTAssertEqual(appState.transitionReadinessMessage, "Too early in the track to mix")
+        appState.refreshMixReadiness()
+        // The track plays past its start point on its own: nothing else in the app changes.
+        coordinator.deckAGraph.seek(to: 5)
+        var redraws = 0
+        let watch = appState.objectWillChange.sink { redraws += 1 }
+        appState.refreshMixReadiness()
+        XCTAssertTrue(appState.transitionIsReady)
+        XCTAssertEqual(redraws, 1)
+        appState.refreshMixReadiness()
+        XCTAssertEqual(redraws, 1, "No redraw while nothing changed")
+        watch.cancel()
     }
 
     @MainActor
@@ -372,7 +400,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         XCTAssertEqual(appState.loadedCache?.tracks["deck-b.wav"]?.cueMarkers.startTrimCue, 15)
         XCTAssertEqual(
             appState.autoPilotReadinessMessage,
-            "Not enough music left on Deck B for this mix"
+            "Not enough music in Deck B for this mix"
         )
 
         editor.setCue(.startTrim, toTime: 2)

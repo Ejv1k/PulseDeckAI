@@ -347,18 +347,18 @@ public enum TransitionPlanningError: LocalizedError, Sendable, Equatable {
             return "Track on \(deck.rawValue) has invalid duration: \(duration)s (must be positive and finite)"
         case .tempoDifferenceExceedsThreshold(let outBPM, let inBPM, _):
             return String(format: "Tempos are too far apart for Bass Swap (%.0f and %.0f BPM)", outBPM, inBPM)
-        case .missingBeatGrid(let deck, let reason):
-            return "Track on \(deck.rawValue) missing valid beat grid: \(reason)"
-        case .invalidCueMarkers(let deck, let reason):
-            return "Track on \(deck.rawValue) has invalid cue markers: \(reason)"
-        case .triggerPositionOutOfBounds(let pos, let mixOut, let dur):
-            return "Trigger position \(pos)s is out of valid bounds [0.0, \(dur)s] (mixOutCue: \(mixOut)s)"
+        case .missingBeatGrid(let deck, _):
+            return "No clear beat to mix on in \(deck.rawValue)"
+        case .invalidCueMarkers(let deck, _):
+            return "Check the cue points in \(deck.rawValue)"
+        case .triggerPositionOutOfBounds(let position, let mixOut, _):
+            return position < mixOut ? "Too early in the track to mix" : "Too close to the end of the track to mix"
         case .nonFiniteParameter(let detail):
             return "Transition planning rejected non-finite parameter: \(detail)"
         case .invalidPlaybackRate(let rate):
             return "Transition playback rate must be finite and within the supported range: \(rate)"
         case .insufficientPlayableContent(let deck):
-            return "Not enough music left on \(deck.rawValue) for this mix"
+            return "Not enough music in \(deck.rawValue) for this mix"
         case .meterMismatch:
             return "Bass Swap can't blend tracks with different time signatures"
         }

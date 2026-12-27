@@ -262,10 +262,16 @@ public final class AppState: ObservableObject {
     /// The style that would mix the loaded tracks when the chosen one can't, e.g. because their tempos are too far apart.
     var suggestedTransitionStyle: TransitionMacroStyle? {
         guard !isTransitionBusy, !transitionIsReady, autoPilotReadinessMessage != nil else { return nil }
-        return [.filterEchoWash, .hardCutOnDrop].first { style in
-            style != transitionMacroStyle
-                && (readinessMessage(autoPilot: false, style: style) == nil || readinessMessage(autoPilot: true, style: style) == nil)
-        }
+        let others = [TransitionMacroStyle.filterEchoWash, .hardCutOnDrop].filter { $0 != transitionMacroStyle }
+        return others.first { readinessMessage(autoPilot: false, style: $0) == nil }
+            ?? others.first { readinessMessage(autoPilot: true, style: $0) == nil }
+    }
+
+    /// Only here to redraw the mix controls: whether a mix fits changes as the track plays, without any other state changing.
+    @Published private var shownMixReadiness: [String?] = []
+
+    func refreshMixReadiness() {
+        assign(\.shownMixReadiness, [transitionReadinessMessage, autoPilotReadinessMessage])
     }
 
     private func readinessMessage(autoPilot: Bool, style: TransitionMacroStyle? = nil) -> String? {

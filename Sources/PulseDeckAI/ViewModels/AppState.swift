@@ -1781,8 +1781,12 @@ public final class AppState: ObservableObject {
             // Transition automation moves the EQ; the knobs must show where it left them.
             assign(\.deckAEQ, coordinator.deckAGraph.eqParameters)
             assign(\.deckBEQ, coordinator.deckBGraph.eqParameters)
-            assign(\.deckARate, coordinator.deckAGraph.timePitchParameters.rate)
-            assign(\.deckBRate, coordinator.deckBGraph.timePitchParameters.rate)
+            // A running mix switches between two neighbouring tempo steps; the BPM on screen must not flicker with it.
+            let shownStep = isTransitionBusy ? TimePitchParameters.rateStep : 0
+            for (path, graph) in [(\AppState.deckARate, coordinator.deckAGraph), (\AppState.deckBRate, coordinator.deckBGraph)] {
+                let rate = graph.timePitchParameters.rate
+                if abs(rate - self[keyPath: path]) > shownStep { self[keyPath: path] = rate }
+            }
             assign(\.crossfaderPosition, coordinator.crossfaderPosition)
         }
     }

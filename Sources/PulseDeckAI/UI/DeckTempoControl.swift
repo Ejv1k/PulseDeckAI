@@ -11,7 +11,7 @@ struct DeckTempoControl: View {
 
     private var rate: Double { Double(appState.deckRate(deck)) }
     private var isChanged: Bool { abs(rate - 1) >= 0.0005 }
-    private var change: String { String(format: "%+.1f %%", (rate - 1) * 100) }
+    private var change: String { isChanged ? String(format: "%+.1f%%", (rate - 1) * 100) : "0.0%" }
     private var label: String { track.bpm > 0 ? track.tempoLabel(rate: rate) : change }
 
     var body: some View {

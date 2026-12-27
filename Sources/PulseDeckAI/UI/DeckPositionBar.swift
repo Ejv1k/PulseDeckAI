@@ -8,11 +8,14 @@ struct DeckPositionBar: View {
     let deck: DeckIdentifier
     let title: String
     let duration: Double
+    /// Changes with Stop or a jump while paused, so the bar redraws then too.
+    let pausedPlayhead: Double
     let isPlaying: Bool
     let isLocked: Bool
     let color: Color
     @State private var dragTarget: Double?
     @State private var isDragging = false
+    @State private var releases = 0
 
     /// Stops short of the end: a jump onto the last frame would leave a playing deck with nothing to play.
     static func lastPosition(duration: Double) -> Double { max(duration - 0.5, 0.001) }
@@ -26,7 +29,7 @@ struct DeckPositionBar: View {
         // The playhead is read on demand, like the clock above it.
         TimelineView(.animation(minimumInterval: 0.25, paused: !isPlaying)) { _ in
             let last = Self.lastPosition(duration: duration)
-            let position = min(max(dragTarget ?? appState.deckPlayheadSeconds(deck) ?? 0, 0), last)
+            let position = min(max(dragTarget ?? (isPlaying ? appState.deckPlayheadSeconds(deck) : nil) ?? pausedPlayhead, 0), last)
             HStack(spacing: 8) {
                 Slider(
                     value: Binding(get: { position }, set: { target in
@@ -36,9 +39,12 @@ struct DeckPositionBar: View {
                     in: 0...last,
                     onEditingChanged: { editing in
                         isDragging = editing
-                        if !editing, let target = dragTarget { jump(to: target) }
+                        guard !editing else { return }
+                        if let target = dragTarget { jump(to: target) }
+                        releases += 1
                     }
                 )
+                .id(releases) // After repeated clicks the system slider ignores the next outside change (Stop); a fresh one does not.
                 .controlSize(.mini)
                 .tint(color)
                 .accessibilityLabel("\(title) position")

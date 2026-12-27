@@ -196,7 +196,7 @@ public struct DeckStudioView: View {
                         }
 
                         DeckPositionBar(appState: appState, deck: deck, title: title, duration: track.duration,
-                                        isPlaying: isPlaying,
+                                        pausedPlayhead: appState.deckPlayheadSeconds(deck) ?? 0, isPlaying: isPlaying,
                                         isLocked: appState.isTransitionBusy || appState.isMasterDeckProtected(deck),
                                         color: color)
                             .id(track.relativePath) // A new track drops a half-finished drag.

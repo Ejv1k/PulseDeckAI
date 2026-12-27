@@ -473,6 +473,44 @@ final class TransitionStudioIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testQueuedTrackSurvivesAMixStartedWhileItLoads() async throws {
+        try prepareStudio()
+        try createAudioFile(at: fixtureRoot.appendingPathComponent("deck-c.wav"), duration: 30)
+        for (path, deck) in [("deck-a.wav", DeckIdentifier.deckA), ("deck-b.wav", .deckB)] {
+            appState.selectedTrackPath = path
+            appState.loadSelectedTrackIntoDeck(deck: deck)
+            await appState.waitForPendingDeckLoad(deck: deck)
+        }
+        appState.addToUpNext("deck-c.wav")
+        let (started, startedSignal) = AsyncStream.makeStream(of: Void.self)
+        let (release, releaseSignal) = AsyncStream.makeStream(of: Void.self)
+        appState.beforeDeckLoadPreparationForTesting = { _ in
+            startedSignal.finish()
+            for await _ in release {}
+        }
+        appState.transitionMacroStyle = .hardCutOnDrop
+        appState.transitionPhraseBars = 8
+        appState.toggleDeckPlay(deck: .deckA)
+        await appState.executeTransition()
+        for await _ in started {} // The freed deck is now loading the queued track from a slow disk.
+
+        appState.transitionMacroStyle = .filterEchoWash
+        await appState.executeTransition()
+        XCTAssertTrue(appState.isTransitionRunning)
+        releaseSignal.finish()
+        await appState.waitForPendingDeckLoad(deck: .deckA)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(appState.upNext, ["deck-c.wav"], "Refused because a mix runs, not because the file is bad")
+        await appState.cancelTransition()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while appState.deckATrack?.relativePath != "deck-c.wav", ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(appState.deckATrack?.relativePath, "deck-c.wav", "The free deck gets its track once the mix is called off")
+        XCTAssertEqual(appState.upNext, [])
+    }
+
+    @MainActor
     func testUnloadableQueuedTrackIsSkippedNotStuck() async throws {
         try prepareStudio()
         try createAudioFile(at: fixtureRoot.appendingPathComponent("deck-d.wav"), duration: 30)

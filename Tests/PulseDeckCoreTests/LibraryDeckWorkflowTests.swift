@@ -339,6 +339,20 @@ final class LibraryDeckWorkflowTests: XCTestCase {
         XCTAssertEqual(CachePersistence.load(from: f.root.appendingPathComponent(PulseDeckCoreConfig.cacheFileName))?.tracks[f.path]?.cueMarkers.mixOutCue, 0.6)
     }
 
+    func testStopDuringTheSaveStillFinishesTheSavedAnalysis() async throws {
+        let entered = expectation(description: "Analysis saved but publication held")
+        let gate = HeldAnalysisPersistence(entered: entered, afterSave: true)
+        let f = try Fixture(persistence: gate); defer { f.cleanup() }
+        let job = f.app.analyzeTrack(relativePath: f.path, method: .dsp)
+        await fulfillment(of: [entered], timeout: 5)
+        job.cancel()
+        await gate.open()
+        await job.value
+        XCTAssertEqual(f.app.analysisStatus(for: f.path), .complete, "It is on disk; the row must not spin forever")
+        XCTAssertNotNil(f.app.loadedCache?.tracks[f.path])
+        XCTAssertFalse(f.app.isAnalyzingLibraryTrack)
+    }
+
     func testChangedSourceFailsAnalysisBeforeCacheWrite() async throws {
         let entered = expectation(description: "Analysis held before persistence")
         let gate = HeldAnalysisPersistence(entered: entered, afterSave: false)

@@ -548,7 +548,7 @@ public final class WaveformEditorModel: ObservableObject {
                     throw CancellationError()
                 }
                 let cache = try await persistence.persistAnalysis(track, libraryRootURL: root)
-                try Task.checkCancellation()
+                // Already on disk: a cancel arriving now must not hide the saved result from the app.
                 guard self.libraryRootURL.standardizedFileURL == root.standardizedFileURL else {
                     throw CancellationError()
                 }
@@ -657,7 +657,9 @@ public final class WaveformEditorModel: ObservableObject {
         coordinateMapper.visibleBinRange()
     }
 
-    public func cueTime(for cue: CueType) -> Double {
+    public func cueTime(for cue: CueType) -> Double { Self.cueTime(for: cue, in: cues) }
+
+    private static func cueTime(for cue: CueType, in cues: CueMarkers) -> Double {
         switch cue {
         case .startTrim: return cues.startTrimCue
         case .vocalEntry: return cues.vocalEntryCue
@@ -690,6 +692,9 @@ public final class WaveformEditorModel: ObservableObject {
         self.interactionRevision &+= 1
         guard activeDraggingCue == cue else { return }
         self.activeDraggingCue = nil
+        // A grab that moved nothing is not an edit; saving it would pin the cue against later analysis.
+        if let track = currentTrack, cueTime(for: cue) == Self.cueTime(for: cue, in: track.cueMarkers),
+           localEdits[TrackIdentity(root: libraryRootURL, relativePath: track.relativePath)] == nil { return }
         commitCueChanges(reason: "Dragged \(cue.displayName)", cue: cue)
     }
 

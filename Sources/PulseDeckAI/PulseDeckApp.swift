@@ -32,14 +32,26 @@ final class PulseDeckAppDelegate: NSObject, NSApplicationDelegate {
     /// Quitting mid-song means instant silence in the room, so ask first while music plays. Logout,
     /// restart and shutdown go through without a prompt so the Mac is never stuck behind a hidden alert.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let state = appState, state.isMusicAudible, !Self.isSystemShutdownQuit() else { return .terminateNow }
+        guard let state = appState, state.isMusicAudible, !Self.isSystemShutdownQuit() else { return quitAfterSaving() }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "Music is playing. Quit anyway?"
         alert.informativeText = "The room goes silent as soon as PulseDeck AI quits."
         alert.addButton(withTitle: "Keep Playing")
         alert.addButton(withTitle: "Quit")
-        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+        return alert.runModal() == .alertSecondButtonReturn ? quitAfterSaving() : .terminateCancel
+    }
+
+    /// A cue moved right before quitting is still being written; wait for it, then quit.
+    func quitAfterSaving(
+        reply: @escaping @MainActor () -> Void = { NSApp.reply(toApplicationShouldTerminate: true) }
+    ) -> NSApplication.TerminateReply {
+        guard let editor = appState?.waveformEditorModel, editor.isSaving else { return .terminateNow }
+        Task {
+            while editor.isSaving { await editor.waitForPendingSaves() }
+            reply()
+        }
+        return .terminateLater
     }
 
     private static func isSystemShutdownQuit() -> Bool {

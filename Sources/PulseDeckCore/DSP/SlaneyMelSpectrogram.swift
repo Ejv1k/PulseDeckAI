@@ -102,6 +102,7 @@ public struct SlaneyMelSpectrogram: Sendable {
         guard let converter = AVAudioConverter(from: srcFormat, to: targetFormat) else {
             throw MelSpectrogramError.invalidAudioFormat("Cannot create converter for audio format \(srcFormat)")
         }
+        converter.downmix = true // Off by default, which keeps only the left channel.
 
         let ratio = sampleRate / srcFormat.sampleRate
         let estimatedTargetFrames = AVAudioFrameCount(ceil(Double(srcLength) * ratio)) + 2048

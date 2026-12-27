@@ -185,7 +185,7 @@ public struct DeckStudioView: View {
                             // Readable from a step away: time left while playing, length when stopped.
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 deckClock(track: track, playhead: playhead, isPlaying: isPlaying, rate: Double(appState.deckRate(deck)))
-                                if isPlaying { mixCountdown(track: track, playhead: playhead) }
+                                if isPlaying, !appState.isTransitionRunning { mixCountdown(track: track, playhead: playhead) }
                             }
 
                             DeckPositionBar(appState: appState, deck: deck, title: title, duration: track.duration,
@@ -207,7 +207,7 @@ public struct DeckStudioView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                DeckEQStrip(appState: appState, deck: deck, color: color)
+                DeckEQStrip(appState: appState, levels: appState.mixLevels, deck: deck, color: color)
             }
 
             // Transport Controls
@@ -510,12 +510,7 @@ public struct DeckStudioView: View {
                 }
 
                 if appState.isTransitionRunning {
-                    ProgressView(value: appState.transitionProgress)
-                        .frame(width: 120)
-                    Text("\(Int(appState.transitionProgress * 100))%")
-                        .font(.system(size: 12, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundColor(DJTheme.textAccent)
+                    MixProgressView(levels: appState.mixLevels)
                 } else if appState.isAutoPilotArmed {
                     Text("Auto Mix waits for the cue")
                         .font(.system(size: 12, weight: .bold))
@@ -717,4 +712,17 @@ struct LibraryDeckLoadButton: View {
     }
 
     var body: some View { button.buttonStyle(StudioPressableStyle()) }
+}
+
+private struct MixProgressView: View {
+    @ObservedObject var levels: MixLevels
+
+    var body: some View {
+        ProgressView(value: levels.progress)
+            .frame(width: 120)
+        Text("\(Int(levels.progress * 100))%")
+            .font(.system(size: 12, weight: .bold))
+            .monospacedDigit()
+            .foregroundColor(DJTheme.textAccent)
+    }
 }

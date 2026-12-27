@@ -445,13 +445,7 @@ public struct LibraryBrowserView: View {
                     auditionControlBar
                 } else {
                     if appState.isScanning {
-                        VStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text("Scanning library directory…")
-                                .font(.system(size: 11))
-                                .foregroundColor(DJTheme.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        LibraryScanProgress()
                     } else if let error = appState.scanSummary?.scanError {
                         VStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")

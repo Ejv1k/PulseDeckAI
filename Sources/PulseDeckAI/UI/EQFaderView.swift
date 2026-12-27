@@ -114,6 +114,7 @@ struct EQFader: View {
 /// HI / MID / LOW strip for one deck channel.
 struct DeckEQStrip: View {
     @ObservedObject var appState: AppState
+    @ObservedObject var levels: MixLevels
     let deck: DeckIdentifier
     let color: Color
 

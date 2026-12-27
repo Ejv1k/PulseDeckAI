@@ -28,7 +28,8 @@ final class TransitionPlannerTests: XCTestCase {
         vocalEntry: Double = 30.0,
         mixOut: Double = 200.0,
         endTrim: Double = 235.0,
-        beatGrid: BeatGrid? = nil
+        beatGrid: BeatGrid? = nil,
+        hasManualCues: Bool = false
     ) -> TrackTransitionDescriptor {
         let grid = beatGrid ?? makeBeatGrid(bpm: bpm > 0 ? bpm : 120.0, duration: duration.isFinite && duration > 0 ? duration : 240)
         let cues = CueMarkers(
@@ -43,7 +44,8 @@ final class TransitionPlannerTests: XCTestCase {
             bpm: bpm,
             confidence: confidence,
             cueMarkers: cues,
-            beatGrid: grid
+            beatGrid: grid,
+            hasManualCues: hasManualCues
         )
     }
 
@@ -572,7 +574,7 @@ final class TransitionPlannerTests: XCTestCase {
         let planner = TransitionPlanner()
         let outgoing = makeTrack(deck: .deckA, beatGrid: makeBeatGrid(bpm: 120, offset: 0.25))
         for trim in [0.0, 0.15, 10.0, 11.6] {
-            let incoming = makeTrack(deck: .deckB, bpm: 126, startTrim: trim, beatGrid: makeBeatGrid(bpm: 126, offset: 0.15))
+            let incoming = makeTrack(deck: .deckB, bpm: 126, startTrim: trim, beatGrid: makeBeatGrid(bpm: 126, offset: 0.15), hasManualCues: true)
             for style in [TransitionStyle.beatSyncedBassSwap(bars: 8), .hardCutOnDrop()] {
                 let plan = try planner.plan(TransitionRequest(outgoingTrack: outgoing, incomingTrack: incoming, style: style))
                 let position = try XCTUnwrap(plan.events.compactMap { event -> Double? in
@@ -855,5 +857,106 @@ final class TransitionPlannerTests: XCTestCase {
                                                  cueMarkers: incoming.cueMarkers, beatGrid: incoming.beatGrid, lowBandPeaks: quietIntro)
         let plan = try TransitionPlanner().plan(TransitionRequest(outgoingTrack: makeTrack(deck: .deckA), incomingTrack: withBass, style: .hardCutOnDrop()))
         XCTAssertTrue(plan.events.contains { $0.command == .seek(deck: .deckB, positionSeconds: 42) })
+    }
+
+    // MARK: - Real beats
+
+    private func grid(_ beats: [Double], interval: Double) -> BeatGrid {
+        BeatGrid(firstBeatOffsetSeconds: beats[0], beatIntervalSeconds: interval, beatTimestamps: beats)
+    }
+
+    private func incomingRates(_ plan: TransitionPlan) -> [(offset: Double, rate: Double)] {
+        plan.events.compactMap { event in
+            guard case .setRate(.deckB, let rate, _) = event.command else { return nil }
+            return (event.timeOffsetSeconds, Double(rate))
+        }
+    }
+
+    func testBassSwapFollowsADriftingDrummerAndIgnoresFrameRounding() throws {
+        // Real beats speed up from 0.52 s to 0.50 s; the analysis reports them rounded to 20 ms.
+        var real = [10.0]
+        for index in 0..<400 { real.append(real[index] + max(0.5, 0.52 - Double(index) * 0.0004)) }
+        let incoming = makeTrack(deck: .deckB, startTrim: 10, vocalEntry: 11, mixOut: 150, endTrim: 200,
+                                 beatGrid: grid(real.map { ($0 * 50).rounded() / 50 }, interval: 0.502))
+        let plan = try TransitionPlanner().plan(TransitionRequest(outgoingTrack: makeTrack(deck: .deckA), incomingTrack: incoming,
+                                                                  style: .beatSyncedBassSwap(bars: 16)))
+        let rates = incomingRates(plan)
+        XCTAssertEqual(rates.count, 8, "one speed for every 2 bars")
+        let seek = try XCTUnwrap(plan.events.lazy.compactMap { event -> Double? in
+            if case .seek(.deckB, let position) = event.command { return position }
+            return nil
+        }.first)
+        // Outgoing beats fall every 0.5 s from the start of the mix.
+        for beat in 0..<64 {
+            let time = Double(beat) * 0.5
+            var position = seek
+            for (index, step) in rates.enumerated() {
+                let end = index + 1 < rates.count ? rates[index + 1].offset : Double.infinity
+                position += max(0, min(time, end) - step.offset) * step.rate
+            }
+            XCTAssertEqual(position, real[beat], accuracy: 0.012, "beat \(beat)")
+        }
+    }
+
+    func testTempoStepsStayInsideAThreeFourMix() throws {
+        let beats = (0..<480).map { Double($0) * 0.5 }
+        let waltz = BeatGrid(firstBeatOffsetSeconds: 0, beatIntervalSeconds: 0.5, beatTimestamps: beats,
+                             downbeatTimestamps: stride(from: 0, to: 480, by: 3).map { beats[$0] })
+        for bars in [8, 16] {
+            let plan = try TransitionPlanner().plan(TransitionRequest(
+                outgoingTrack: makeTrack(deck: .deckA, startTrim: 9, mixOut: 150, beatGrid: waltz),
+                incomingTrack: makeTrack(deck: .deckB, startTrim: 9, beatGrid: waltz), style: .beatSyncedBassSwap(bars: bars)))
+            XCTAssertEqual(plan.durationSeconds, Double(bars) * 1.5, accuracy: 0.001)
+            XCTAssertEqual(incomingRates(plan).map { ($0.offset * 1000).rounded() / 1000 }, stride(from: 0, to: plan.durationSeconds, by: 4).map { $0 })
+        }
+    }
+
+    func testTempoStepsCoverAMixThatIsNotWholeEights() throws {
+        let beats = makeBeatGrid(bpm: 120)
+        let steps = try XCTUnwrap(TransitionPlanner.tempoSteps(outgoing: beats, at: 20, incoming: beats, at: 10, beats: 60,
+                                                               meanRate: 1, outgoingRate: 1))
+        XCTAssertEqual(steps.rates.map { ($0.offset * 1000).rounded() / 1000 }, [0, 4, 8, 12, 16, 20, 24, 28])
+        XCTAssertEqual(steps.seek, 10, accuracy: 1e-9)
+    }
+
+    func testBassSwapSkipsStrayIntroBeatsUnlessTheCueWasSetByHand() throws {
+        // Two stray, uneven bars, then a steady beat from 14 s.
+        var beats: [Double] = [10, 10.7, 11.1, 11.6, 12.0, 12.8, 13.1, 13.7]
+        for index in 0..<400 { beats.append(14 + Double(index) * 0.5) }
+        func start(manual: Bool) throws -> Double {
+            let incoming = TrackTransitionDescriptor(
+                deck: .deckB, duration: 240, bpm: 120, confidence: 0.9,
+                cueMarkers: CueMarkers(startTrimCue: 10, vocalEntryCue: 20, mixOutCue: 180, endTrimCue: 210),
+                beatGrid: grid(beats, interval: 0.5), hasManualCues: manual)
+            let plan = try TransitionPlanner().plan(TransitionRequest(outgoingTrack: makeTrack(deck: .deckA), incomingTrack: incoming,
+                                                                      style: .beatSyncedBassSwap(bars: 16)))
+            return try XCTUnwrap(plan.events.lazy.compactMap { event -> Double? in
+                if case .seek(.deckB, let position) = event.command { return position }
+                return nil
+            }.first)
+        }
+        XCTAssertEqual(try start(manual: false), 14, accuracy: 0.01)
+        XCTAssertEqual(try start(manual: true), 10, accuracy: 0.001, "never before the hand-set start")
+    }
+
+    func testBeatsMoveOntoTheDrumHits() {
+        let rate = 22_050.0
+        let beats = (0..<240).map { 1 + Double($0) * 0.5 }
+        func offset(hitsAt shift: Double) -> Double {
+            var samples = [Float](repeating: 0, count: Int(122 * rate))
+            for beat in beats {
+                let first = Int((beat + shift) * rate)
+                for index in 0..<2_000 {
+                    let tone = sin(Double(index) * 2 * Double.pi * 80 / rate)
+                    let fade = exp(-Double(index) / 500)
+                    samples[first + index] = Float(tone * fade)
+                }
+            }
+            return BeatOnsetAligner.offset(samples: samples, sampleRate: rate, beats: beats)
+        }
+        XCTAssertEqual(offset(hitsAt: -0.04), -0.04, accuracy: 0.006)
+        XCTAssertEqual(offset(hitsAt: 0.02), 0.02, accuracy: 0.006)
+        XCTAssertEqual(BeatOnsetAligner.offset(samples: [Float](repeating: 0, count: Int(122 * rate)), sampleRate: rate, beats: beats), 0)
+        XCTAssertEqual(BeatOnsetAligner.offset(samples: [], sampleRate: rate, beats: []), 0)
     }
 }

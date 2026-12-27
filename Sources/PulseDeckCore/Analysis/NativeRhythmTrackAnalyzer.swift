@@ -8,7 +8,7 @@ import Foundation
 public struct NativeRhythmTrackAnalyzer: Sendable {
     /// Distinct version identifier explicitly documenting the model, checkpoint,
     /// fixed 1500-frame context padding adaptation, and FP32 precision.
-    public static let analyzerVersion = "model-beatthis-small0-fixed1500-fp32-phrase1-key1-grid2-sing1-mix1"
+    public static let analyzerVersion = "model-beatthis-small0-fixed1500-fp32-phrase1-key1-grid3-sing1-mix1"
 
     private let waveformBinLimit = 4_096
     // The model path holds the whole track plus its spectrogram in memory; 30 min keeps peak use near 1 GB.
@@ -137,9 +137,11 @@ public struct NativeRhythmTrackAnalyzer: Sendable {
         // Decode once at 22.05 kHz mono and share the samples between rhythm and key detection.
         let rhythmAnalysis: ModelRhythmAnalysis
         let musicalKey: String
+        let hitOffset: Double
         do {
             let samples = try SlaneyMelSpectrogram.loadAudioSamples(from: fileURL)
             rhythmAnalysis = try await rhythmService.analyzeRhythm(samples: samples)
+            hitOffset = BeatOnsetAligner.offset(samples: samples, sampleRate: Double(SlaneyMelSpectrogram.sampleRate), beats: rhythmAnalysis.beats)
             musicalKey = try KeyDetector.detectKey(samples: samples, sampleRate: SlaneyMelSpectrogram.sampleRate) ?? "Unknown"
         } catch is CancellationError {
             throw CancellationError()
@@ -153,7 +155,7 @@ public struct NativeRhythmTrackAnalyzer: Sendable {
         // The 50.0 to 220.0 BPM tempo range matches the supported native rhythm estimation domain.
         // Out-of-domain tempi trigger InsufficientBeats without silent octave correction,
         // preserving any previously stored valid analysis in the application cache.
-        let beats = rhythmAnalysis.beats.filter { $0.isFinite && $0 >= 0.0 && $0 <= duration }
+        let beats = rhythmAnalysis.beats.map { $0 >= 0 ? max(0, $0 + hitOffset) : $0 }.filter { $0.isFinite && $0 >= 0.0 && $0 <= duration }
         guard beats.count >= 2 else {
             throw NativeRhythmAnalysisError.insufficientBeats("Detected \(beats.count) beats; minimum 2 required for tempo estimation.")
         }
@@ -203,7 +205,7 @@ public struct NativeRhythmTrackAnalyzer: Sendable {
         let rawScore = regularity * coverage * 0.85
         let confidence = min(0.85, max(0.10, rawScore))
 
-        let downbeats = rhythmAnalysis.downbeats.filter { $0.isFinite && $0 >= 0.0 && $0 <= duration }
+        let downbeats = rhythmAnalysis.downbeats.map { $0 >= 0 ? max(0, $0 + hitOffset) : $0 }.filter { $0.isFinite && $0 >= 0.0 && $0 <= duration }
         let gridBeats = Self.downbeatAlignedBeats(beats: beats, downbeats: downbeats)
         let beatGrid = BeatGrid(
             firstBeatOffsetSeconds: gridBeats.first ?? 0.0,

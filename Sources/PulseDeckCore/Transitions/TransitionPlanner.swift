@@ -158,19 +158,24 @@ public struct TransitionPlanner: Sendable {
             if case .seek(let deck, let position) = event.command, deck == incoming.deck { return position }
             return nil
         }.first
-        let rate = plan.events.compactMap { event -> Float? in
-            if case .setRate(let deck, let rate, _) = event.command, deck == incoming.deck { return rate }
+        let rates = plan.events.compactMap { event -> (offset: Double, rate: Double)? in
+            if case .setRate(let deck, let rate, _) = event.command, deck == incoming.deck { return (event.timeOffsetSeconds, Double(rate)) }
             return nil
-        }.first
+        }
         let playOffset = plan.events.first { $0.command == .play(deck: incoming.deck) }?.timeOffsetSeconds
-        guard let seek, let rate, let playOffset,
-              seek.isFinite, seek >= incoming.cueMarkers.startTrimCue,
+        guard let seek, !rates.isEmpty, let playOffset,
+              seek.isFinite, seek >= Self.earliestSeek(incoming),
               seek < incoming.cueMarkers.endTrimCue,
-              rate.isFinite, rate > 0,
+              rates.allSatisfy({ $0.rate.isFinite && $0.rate > 0 }),
               playOffset.isFinite, playOffset >= 0, playOffset <= plan.durationSeconds else {
             throw TransitionPlanningError.insufficientPlayableContent(deck: incoming.deck)
         }
-        let consumed = (plan.durationSeconds - playOffset) / Double(request.outgoingPlaybackRate) * Double(rate)
+        var consumed = 0.0
+        for (index, step) in rates.enumerated() {
+            let end = index + 1 < rates.count ? rates[index + 1].offset : plan.durationSeconds
+            let length = max(0, end - max(playOffset, step.offset))
+            consumed += length * step.rate / Double(request.outgoingPlaybackRate)
+        }
         guard consumed.isFinite, consumed <= incoming.cueMarkers.endTrimCue - seek else {
             throw TransitionPlanningError.insufficientPlayableContent(deck: incoming.deck)
         }
@@ -311,8 +316,9 @@ public struct TransitionPlanner: Sendable {
         }
 
         // 4. Choose an actual incoming downbeat without replaying manually trimmed audio.
-        guard let incomingSeekPos = findAlignedIncomingDownbeat(
-            timestamps: incoming.beatGrid.barTimestamps,
+        guard let incomingDownbeat = findAlignedIncomingDownbeat(
+            timestamps: incoming.hasManualCues ? incoming.beatGrid.barTimestamps
+                : Self.steadyBars(incoming.beatGrid, from: incoming.cueMarkers.startTrimCue),
             near: incoming.cueMarkers.startTrimCue,
             duration: incoming.cueMarkers.endTrimCue,
             step: 1
@@ -342,12 +348,26 @@ public struct TransitionPlanner: Sendable {
         let foldFactor = incomingTempo * incoming.beatGrid.beatIntervalSeconds / 60.0
         let localRate = Self.localBeatInterval(outgoing.beatGrid.beatTimestamps, from: quantizedStart, through: quantizedStart + totalDuration)
             .flatMap { outInterval in
-                Self.localBeatInterval(incoming.beatGrid.beatTimestamps, from: incomingSeekPos,
-                                       through: incomingSeekPos + totalDuration * averageRate / Double(request.outgoingPlaybackRate))
+                Self.localBeatInterval(incoming.beatGrid.beatTimestamps, from: incomingDownbeat,
+                                       through: incomingDownbeat + totalDuration * averageRate / Double(request.outgoingPlaybackRate))
                     .map { $0 * Double(request.outgoingPlaybackRate) / (outInterval * foldFactor) }
             }
-            .flatMap { abs($0 / averageRate - 1) < 0.01 ? $0 : nil }
+            // An intro can run 4 % slower than the rest of the song. Follow it while the stretch stays inaudible.
+            .flatMap { abs($0 / averageRate - 1) < 0.01 || (abs($0 / averageRate - 1) < 0.06 && abs($0 - 1) <= 0.08) ? $0 : nil }
         let rate = Float(localRate ?? averageRate)
+        // Single beats are rounded to 20 ms. Line up the two smoothed beat lines instead of two rounded beats.
+        let relativeRate = Double(rate) / Double(request.outgoingPlaybackRate)
+        let outgoingShift = Self.beatShift(outgoing.beatGrid, at: quantizedStart, span: totalDuration)
+        let incomingShift = Self.beatShift(incoming.beatGrid, at: incomingDownbeat, span: totalDuration * relativeRate)
+        let shiftedSeek = incomingDownbeat + incomingShift - outgoingShift * relativeRate
+        // Counted, not bars * 4: a 3/4 bar holds three beats.
+        let mixBeats = outgoing.beatGrid.beatTimestamps.filter {
+            $0 >= quantizedStart - 0.001 && $0 < quantizedStart + totalDuration - beatInterval / 2
+        }.count
+        let steps = abs(foldFactor - 1) < 0.001 ? Self.tempoSteps(outgoing: outgoing.beatGrid, at: quantizedStart, incoming: incoming.beatGrid,
+                                                      at: incomingDownbeat, beats: mixBeats, meanRate: relativeRate, outgoingRate: Double(request.outgoingPlaybackRate)) : nil
+        let plannedSeek = steps?.seek ?? shiftedSeek
+        let incomingSeekPos = plannedSeek >= Self.earliestSeek(incoming) ? plannedSeek : incomingDownbeat
         guard rate.isFinite && rate >= 0.5 && rate <= 2.0 else {
             throw TransitionPlanningError.nonFiniteParameter("Calculated rate out of legal bounds: \(rate)")
         }
@@ -366,9 +386,16 @@ public struct TransitionPlanner: Sendable {
         // MARK: t = 0.0 Initial Setup Events
         events.append(ScheduledTransitionEvent(
             timeOffsetSeconds: 0.0,
-            command: .setRate(deck: incoming.deck, rate: rate, keyLock: true),
+            command: .setRate(deck: incoming.deck, rate: steps.map { Float($0.rates[0].rate) * request.outgoingPlaybackRate } ?? rate, keyLock: true),
             priority: .configuration
         ))
+        for step in steps?.rates.dropFirst() ?? [] {
+            events.append(ScheduledTransitionEvent(
+                timeOffsetSeconds: step.offset,
+                command: .setRate(deck: incoming.deck, rate: Float(step.rate) * request.outgoingPlaybackRate, keyLock: true),
+                priority: .configuration
+            ))
+        }
         events.append(ScheduledTransitionEvent(
             timeOffsetSeconds: 0.0,
             command: .seek(deck: incoming.deck, positionSeconds: incomingSeekPos),
@@ -500,11 +527,91 @@ public struct TransitionPlanner: Sendable {
         )
     }
 
+    /// The most a marked beat may be moved to meet the real one.
+    private static let maxBeatShift = 0.06
+
+    /// Lining up the real beats may start a moment before the marked one, but never before a cue set by hand.
+    private static func earliestSeek(_ track: TrackTransitionDescriptor) -> Double {
+        track.hasManualCues ? track.cueMarkers.startTrimCue : max(0, track.cueMarkers.startTrimCue - maxBeatShift)
+    }
+
+    /// Seconds from a grid beat to its place on the smoothed beat line; 0 when the two disagree too much to trust.
+    private static func beatShift(_ grid: BeatGrid, at beat: Double, span: Double) -> Double {
+        guard let line = localBeatLine(grid.beatTimestamps, from: beat, through: beat + span) else { return 0 }
+        let shift = line.phase - beat
+        return abs(shift) <= maxBeatShift ? shift : 0
+    }
+
+    /// A live drummer speeds up and slows down, so one tempo for the whole mix drifts off the beat. This gives
+    /// the incoming speed (relative to the outgoing one) for every 8 beats, so both tracks reach each of those
+    /// beats together. Nil when a beat is missing or extra in either track: counting them would then go wrong.
+    static func tempoSteps(outgoing: BeatGrid, at outStart: Double, incoming: BeatGrid, at inStart: Double, beats count: Int,
+                           meanRate: Double, outgoingRate: Double) -> (seek: Double, rates: [(offset: Double, rate: Double)])? {
+        // The last stretch takes what is left: 4 to 11 beats.
+        let stops = Array(stride(from: 0, through: count - 4, by: 8)) + [count]
+        func places(_ grid: BeatGrid, _ start: Double) -> [Double]? {
+            let beats = grid.beatTimestamps
+            guard let first = beats.firstIndex(where: { abs($0 - start) <= 0.001 }), first + count < beats.count else { return nil }
+            let interval = (beats[first + count] - beats[first]) / Double(count)
+            func isEven(_ index: Int) -> Bool { abs(beats[index + 1] - beats[index] - interval) <= 0.15 * interval }
+            guard (first..<(first + count)).allSatisfy(isEven) else { return nil }
+            var lower = first, upper = first + count
+            while lower > max(0, first - 6), isEven(lower - 1) { lower -= 1 }
+            while upper < min(beats.count - 1, first + count + 6), isEven(upper) { upper += 1 }
+            let used = Array(beats[lower...upper]), lead = first - lower
+            // Each place is read off a straight line through 6 beats on either side: beats are rounded to 20 ms.
+            return stops.map { beat in
+                let center = lead + beat
+                return smoothedPlace(used, from: max(0, center - 6), through: min(used.count - 1, center + 6), at: center)
+            }
+        }
+        guard count >= 8, let out = places(outgoing, outStart), let into = places(incoming, inStart) else { return nil }
+        var rates: [(offset: Double, rate: Double)] = []
+        for index in 1..<out.count {
+            let rate = (into[index] - into[index - 1]) / (out[index] - out[index - 1])
+            rates.append((offset: index == 1 ? 0 : out[index - 1] - outStart, rate: rate))
+        }
+        guard rates.allSatisfy({ abs($0.rate / meanRate - 1) < 0.06 && abs($0.rate * outgoingRate - 1) <= 0.1 }) else { return nil }
+        return (into[0] - (out[0] - outStart) * rates[0].rate, rates)
+    }
+
+    /// Where beat `index` lies on the straight line through its neighbours. Plain loops: CI's compiler gives up on more.
+    private static func smoothedPlace(_ beats: [Double], from lower: Int, through upper: Int, at index: Int) -> Double {
+        let count = Double(upper - lower + 1)
+        let meanX = Double(lower + upper) / 2
+        var meanY = 0.0
+        for beat in lower...upper { meanY += beats[beat] / count }
+        var sxy = 0.0, sxx = 0.0
+        for beat in lower...upper {
+            let x = Double(beat) - meanX
+            sxy += x * (beats[beat] - meanY)
+            sxx += x * x
+        }
+        return meanY + (Double(index) - meanX) * sxy / sxx
+    }
+
+    /// Bar lines from the first one that opens 16 even beats. Intros without drums hold stray beats, and a mix
+    /// locked to one of those never meets the song. All bar lines when no such place is within 8 bars of the cue.
+    static func steadyBars(_ grid: BeatGrid, from start: Double) -> [Double] {
+        let beats = grid.beatTimestamps, bars = grid.barTimestamps, interval = grid.beatIntervalSeconds
+        guard let index = bars.firstIndex(where: { bar in
+            guard bar >= start, let first = beats.firstIndex(where: { abs($0 - bar) <= 0.001 }), first + 16 < beats.count else { return false }
+            let window = beats[first...(first + 16)]
+            return zip(window, window.dropFirst()).allSatisfy { abs($1 - $0 - interval) <= 0.15 * interval }
+        }), bars[index] <= start + 32 * interval + 0.001 else { return bars }
+        return Array(bars[index...])
+    }
+
     /// Beat spacing between two times: least-squares slope of beat time against beat number. Each beat is
     /// numbered from the last kept beat, so a median off by a frame never accumulates; hits far from a
     /// whole beat (spurious analyzer beats) drop out, and the 20 ms frame jitter averages out over the window.
     /// Nil with fewer than 8 kept beats.
     static func localBeatInterval(_ beats: [Double], from start: Double, through end: Double) -> Double? {
+        localBeatLine(beats, from: start, through: end)?.interval
+    }
+
+    /// The same line with its beat nearest to `start`: where that beat really is, free of the frame jitter.
+    static func localBeatLine(_ beats: [Double], from start: Double, through end: Double) -> (interval: Double, phase: Double)? {
         let window = beats.filter { $0 >= start - 0.02 && $0 <= end + 0.02 }
         guard window.count >= 8, var last = window.first else { return nil }
         let gaps = zip(window, window.dropFirst()).map { $1 - $0 }.sorted()
@@ -524,7 +631,10 @@ public struct TransitionPlanner: Sendable {
         let meanY = points.map(\.1).reduce(0, +) / Double(points.count)
         let sxx = points.reduce(0) { $0 + ($1.0 - meanX) * ($1.0 - meanX) }
         let sxy = points.reduce(0) { $0 + ($1.0 - meanX) * ($1.1 - meanY) }
-        return sxx > 0 ? sxy / sxx : nil
+        guard sxx > 0, sxy > 0 else { return nil }
+        let interval = sxy / sxx
+        let nearest = (meanX + (start - meanY) / interval).rounded()
+        return (interval, meanY + (nearest - meanX) * interval)
     }
 
     /// When the track opens quietly (bass under 60 % of its typical level in the first 4 bars from `start`),

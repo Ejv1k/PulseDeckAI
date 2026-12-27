@@ -158,6 +158,42 @@ final class TransitionExecutionTests: XCTestCase {
         XCTAssertEqual(coordinator.deckAGraph.eqParameters.lowGainDB, -24, "Cancel (the panic path) must not slam the bass back")
     }
 
+    func testLaterTempoStepsKeepFollowingAPitchTheDJMoved() async throws {
+        let coordinator = AudioEngineCoordinator(hal: MockAudioHardware())
+        let service = coordinator.transitionExecutionService
+        let urlA = try createTestWavFile(durationSeconds: 30.0)
+        let urlB = try createTestWavFile(durationSeconds: 30.0)
+        defer {
+            try? FileManager.default.removeItem(at: urlA)
+            try? FileManager.default.removeItem(at: urlB)
+        }
+        try coordinator.deckAGraph.loadTrack(url: urlA)
+        try coordinator.deckBGraph.loadTrack(url: urlB)
+        coordinator.deckAGraph.play()
+        // The incoming drummer slows from 0.50 s to 0.51 s per beat after 16 beats.
+        var beats = [0.0]
+        for index in 0..<55 { beats.append(beats[index] + (index < 16 ? 0.5 : 0.51)) }
+        let incoming = TrackTransitionDescriptor(
+            deck: .deckB, duration: 30, bpm: 120, confidence: 0.95,
+            cueMarkers: CueMarkers(startTrimCue: 0, vocalEntryCue: 2, mixOutCue: 25, endTrimCue: 30),
+            beatGrid: BeatGrid(firstBeatOffsetSeconds: 0, beatIntervalSeconds: 0.505, beatTimestamps: beats))
+        let plan = try await service.startTransition(request: TransitionRequest(
+            outgoingTrack: makeDescriptor(deck: .deckA, duration: 30.0, bpm: 120.0, mixOutCue: 10.0), incomingTrack: incoming,
+            style: .beatSyncedBassSwap(bars: 8, allowFallbackToFilter: false), triggerPositionSeconds: 10.0))
+        var steps: [(offset: Double, rate: Float)] = []
+        for event in plan.events {
+            if case .setRate(.deckB, let rate, _) = event.command { steps.append((event.timeOffsetSeconds, rate)) }
+        }
+        XCTAssertEqual(steps.count, 4)
+        let last = try XCTUnwrap(steps.last)
+        XCTAssertGreaterThan(last.rate, steps[0].rate + 0.01)
+        coordinator.deckAGraph.timePitchParameters.rate = TimePitchParameters.playableRate(1.02)
+        _ = try await service.advance(to: plan.startTimestampSeconds + 1)
+        _ = try await service.advance(to: plan.startTimestampSeconds + last.offset + 0.02)
+        XCTAssertEqual(coordinator.deckBGraph.timePitchParameters.rate, last.rate * coordinator.deckAGraph.timePitchParameters.rate, accuracy: 0.002)
+        _ = await service.cancelTransition()
+    }
+
     @MainActor
     func testManualEQIsRefusedOnceAutomationStartsEvenBeforeTheUISeesIt() async throws {
         let coordinator = AudioEngineCoordinator(hal: MockAudioHardware())

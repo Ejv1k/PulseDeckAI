@@ -599,7 +599,13 @@ public actor TransitionExecutionService {
                 return []
             }
 
-            let dueCommands = try sm.advance(to: pos)
+            // Later tempo steps of the plan must keep following a pitch the DJ has moved since the start.
+            let followed = initialOutgoingRate / planOutgoingRate
+            let dueCommands = try sm.advance(to: pos).map { command -> TransitionCommand in
+                guard case .beatSyncedBassSwap = plan.style, case .setRate(let deck, let rate, let keyLock) = command,
+                      deck == plan.incomingDeck else { return command }
+                return .setRate(deck: deck, rate: rate * followed, keyLock: keyLock)
+            }
             self.stateMachine = sm
             if let last = lastTickedPosition { holdIncomingTempo(plan: plan, elapsed: (pos - last) / Double(liveOutRate)) }
             lastTickedPosition = pos

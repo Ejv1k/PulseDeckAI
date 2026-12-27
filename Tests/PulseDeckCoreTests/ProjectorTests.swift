@@ -15,6 +15,29 @@ final class ProjectorTests: XCTestCase {
         ProjectorKeyboardRouter.resetDebounceForTesting()
     }
 
+    func testSilentMetersPublishOnce() async {
+        var time: UInt64 = 0
+        var peak: Float = 0
+        let distributor = AudioMeterSnapshotDistributor { role in
+            guard role == .master else { return nil }
+            time += 1
+            return self.makeSnapshot(rms: peak, peak: peak, spectrum: [], hostTime: time)
+        }
+        var published: [Float?] = []
+        let token = distributor.$master.dropFirst().sink { published.append($0?.peak) }
+        let consumer = Task { await distributor.observe() }
+        let deadline = Date().addingTimeInterval(5)
+        while time < 5, Date() < deadline { await Task.yield() }
+        XCTAssertEqual(published, [0], "Silence is drawn once")
+        peak = 0.5
+        let reads = time
+        while time < reads + 2, Date() < deadline { await Task.yield() }
+        XCTAssertEqual(published.dropFirst().first, 0.5, "Sound shows at once")
+        token.cancel()
+        consumer.cancel()
+        await consumer.value
+    }
+
     // MARK: - Helper to construct AudioMeterSnapshot for offline testing
 
     private func makeSnapshot(

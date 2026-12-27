@@ -545,6 +545,8 @@ public struct TransitionPlanner: Sendable {
     /// beats together. Nil when a beat is missing or extra in either track: counting them would then go wrong.
     static func tempoSteps(outgoing: BeatGrid, at outStart: Double, incoming: BeatGrid, at inStart: Double, beats count: Int,
                            meanRate: Double, outgoingRate: Double) -> (seek: Double, rates: [(offset: Double, rate: Double)])? {
+        // The last stretch takes what is left: 4 to 11 beats.
+        let stops = Array(stride(from: 0, through: count - 4, by: 8)) + [count]
         func places(_ grid: BeatGrid, _ start: Double) -> [Double]? {
             let beats = grid.beatTimestamps
             guard let first = beats.firstIndex(where: { abs($0 - start) <= 0.001 }), first + count < beats.count else { return nil }
@@ -556,7 +558,7 @@ public struct TransitionPlanner: Sendable {
             while upper < min(beats.count - 1, first + count + 6), isEven(upper) { upper += 1 }
             let used = Array(beats[lower...upper]), lead = first - lower
             // Each place is read off a straight line through 6 beats on either side: beats are rounded to 20 ms.
-            return stride(from: 0, through: count, by: 8).map { beat in
+            return stops.map { beat in
                 let center = lead + beat
                 let near = max(0, center - 6)...min(used.count - 1, center + 6)
                 let meanX = Double(near.lowerBound + near.upperBound) / 2
@@ -566,7 +568,7 @@ public struct TransitionPlanner: Sendable {
                 return meanY + (Double(center) - meanX) * slope
             }
         }
-        guard count >= 8, count % 8 == 0, let out = places(outgoing, outStart), let into = places(incoming, inStart) else { return nil }
+        guard count >= 8, let out = places(outgoing, outStart), let into = places(incoming, inStart) else { return nil }
         let rates = (0..<(out.count - 1)).map { index in
             (offset: index == 0 ? 0 : out[index] - outStart, rate: (into[index + 1] - into[index]) / (out[index + 1] - out[index]))
         }

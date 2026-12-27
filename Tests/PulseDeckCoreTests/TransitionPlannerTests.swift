@@ -910,6 +910,14 @@ final class TransitionPlannerTests: XCTestCase {
         }
     }
 
+    func testTempoStepsCoverAMixThatIsNotWholeEights() throws {
+        let beats = makeBeatGrid(bpm: 120)
+        let steps = try XCTUnwrap(TransitionPlanner.tempoSteps(outgoing: beats, at: 20, incoming: beats, at: 10, beats: 60,
+                                                               meanRate: 1, outgoingRate: 1))
+        XCTAssertEqual(steps.rates.map(\.offset), [0, 4, 8, 12, 16, 20, 24, 28])
+        XCTAssertEqual(steps.seek, 10, accuracy: 1e-9)
+    }
+
     func testBassSwapSkipsStrayIntroBeatsUnlessTheCueWasSetByHand() throws {
         // Two stray, uneven bars, then a steady beat from 14 s.
         var beats: [Double] = [10, 10.7, 11.1, 11.6, 12.0, 12.8, 13.1, 13.7]

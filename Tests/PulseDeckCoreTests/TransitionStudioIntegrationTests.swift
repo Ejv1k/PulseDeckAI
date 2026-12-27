@@ -478,6 +478,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         XCTAssertTrue(coordinator.deckAGraph.isMasterPlaying)
         XCTAssertEqual(appState.deckBTrack?.relativePath, "deck-d.wav")
         XCTAssertEqual(appState.upNext, [])
+        XCTAssertEqual(appState.playLog.map(\.path), ["deck-a.wav", "deck-b.wav", "deck-c.wav"], "Played and mixed songs, in order")
     }
 
     @MainActor

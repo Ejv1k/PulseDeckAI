@@ -83,7 +83,7 @@ public struct PulseDeckApp: App {
     @MainActor private static func confirmNewSet(_ state: AppState) {
         let alert = NSAlert()
         alert.messageText = "Start a new set?"
-        alert.informativeText = "The list of tracks already played tonight is cleared. Up Next stays."
+        alert.informativeText = "The list of tracks already played tonight is cleared. Export it first if you want to keep it. Up Next stays."
         alert.addButton(withTitle: "New Set")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn { state.startNewSet() }
@@ -142,6 +142,9 @@ public struct PulseDeckApp: App {
                 }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(appState.isScanning)
+
+                Button("Export Set List…") { appState.exportSetList() }
+                    .disabled(appState.playLog.isEmpty)
 
                 Button("New Set…") { Self.confirmNewSet(appState) }
                     .disabled(appState.playedTonight.isEmpty)

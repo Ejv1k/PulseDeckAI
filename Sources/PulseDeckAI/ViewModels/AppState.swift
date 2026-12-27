@@ -175,6 +175,12 @@ public final class AppState: ObservableObject {
     @Published public private(set) var upNext: [String] = [] { didSet { saveSet() } }
     /// Tracks started on a deck in this set; saved between launches until "New Set". Crossfader position is ignored.
     @Published public private(set) var playedTonight: Set<String> = [] { didSet { saveSet() } }
+    /// The same songs in order, with times. Always change it before `playedTonight`, which saves both.
+    private(set) var playLog: [PlayedTrack] = []
+    /// Decks whose current load is already in the log, so pause and resume count once.
+    private var loggedDecks: Set<DeckIdentifier> = []
+    /// When the running mix brought its song in; the song is logged only once the mix completes.
+    private var mixStartedAt: Date?
     /// Deck a running transition fades out; after completion it is free for the next queued track.
     private var transitionOutgoingDeck: DeckIdentifier?
     private var upNextLoadTask: Task<Void, Never>?
@@ -354,7 +360,6 @@ public final class AppState: ObservableObject {
         refreshLibrary()
     }
 
-    private struct SavedSet: Codable { var upNext: [String]; var played: [String] }
     private static let savedSetKey = "savedSets"
     private var isRestoringSet = false
 
@@ -366,7 +371,7 @@ public final class AppState: ObservableObject {
     private func saveSet() {
         guard let preferences, !isRestoringSet else { return }
         var all = savedSets()
-        all[libraryRootURL.standardizedFileURL.path] = SavedSet(upNext: upNext, played: playedTonight.sorted())
+        all[libraryRootURL.standardizedFileURL.path] = SavedSet(upNext: upNext, played: playedTonight.sorted(), log: playLog)
         preferences.set(try? JSONEncoder().encode(all), forKey: Self.savedSetKey)
     }
 
@@ -374,12 +379,26 @@ public final class AppState: ObservableObject {
         guard let set = savedSets()[libraryRootURL.standardizedFileURL.path] else { return }
         isRestoringSet = true
         upNext = set.upNext
+        playLog = set.log ?? []
         playedTonight = Set(set.played)
         isRestoringSet = false
     }
 
     /// Forgets what already played, so Best match and bridges treat every track as fresh again. Up Next stays.
-    public func startNewSet() { playedTonight = [] }
+    public func startNewSet() {
+        playLog = []
+        // A song still playing belongs to the old set; a stopped one counts again when it opens the new set.
+        loggedDecks.formIntersection([isDeckAPlaying ? .deckA : nil, isDeckBPlaying ? .deckB : nil].compactMap { $0 })
+        playedTonight = []
+    }
+
+    public func exportSetList() {
+        do {
+            if let url = try SetList.save(playLog) { statusMessage = "Set list saved: \(url.lastPathComponent)" }
+        } catch {
+            statusMessage = "The set list could not be saved: \(error.localizedDescription)"
+        }
+    }
 
     /// Initializes library/editor state with optional injected audio coordinator.
     init(
@@ -980,6 +999,7 @@ public final class AppState: ObservableObject {
         deckAnalysisValidationTasks[deck] = nil
         deckAnalysisValidationIDs[deck] = nil
         deckLoadedSourceIdentities[deck] = load.identity
+        loggedDecks.remove(deck)
         measureLoudness(deck: deck, file: file)
         if deck == .deckA { deckATrack = entry } else { deckBTrack = entry }
         // Success needs no banner: the deck shows the title. Only failures and pending work speak up.
@@ -1339,8 +1359,10 @@ public final class AppState: ObservableObject {
 
     func markPlayedForTesting(_ path: String) { playedTonight.insert(path) }
 
-    private func markPlayed(_ deck: DeckIdentifier) {
-        if let path = (deck == .deckA ? deckATrack : deckBTrack)?.relativePath { playedTonight.insert(path) }
+    private func markPlayed(_ deck: DeckIdentifier, at start: Date = Date()) {
+        guard let path = (deck == .deckA ? deckATrack : deckBTrack)?.relativePath else { return }
+        if loggedDecks.insert(deck).inserted { playLog.append(PlayedTrack(path: path, startedAt: start)) }
+        playedTonight.insert(path)
     }
 
     public func deckEQ(_ deck: DeckIdentifier) -> EQ3BandParameters { deck == .deckA ? deckAEQ : deckBEQ }
@@ -1696,16 +1718,23 @@ public final class AppState: ObservableObject {
         switch snapshot.state {
         case .armed, .inProgress:
             if let outgoing = snapshot.outgoingDeck { transitionOutgoingDeck = outgoing }
+            if case .inProgress = snapshot.state { mixStartedAt = mixStartedAt ?? Date() } else { mixStartedAt = nil }
         case .completed:
             // The outgoing deck was stopped by the transition; line up the next track on it.
             // Counted at completion, so a cancelled transition does not mark the incoming track.
-            if completedJustNow, let incoming = snapshot.incomingDeck { markPlayed(incoming) }
+            if completedJustNow {
+                if let incoming = snapshot.incomingDeck { markPlayed(incoming, at: mixStartedAt ?? Date()) }
+                // Mixing back to the same loaded song later is a new line.
+                if let outgoing = transitionOutgoingDeck ?? snapshot.outgoingDeck { loggedDecks.remove(outgoing) }
+            }
             if completedJustNow, let deck = transitionOutgoingDeck ?? snapshot.outgoingDeck, !upNext.isEmpty {
                 loadUpNext(into: deck)
             }
             transitionOutgoingDeck = nil
+            mixStartedAt = nil
         case .cancelled, .idle:
             transitionOutgoingDeck = nil
+            mixStartedAt = nil
         }
         assign(\.transitionProgress, min(max(snapshot.progress.isFinite ? snapshot.progress : 0.0, 0.0), 1.0))
         assign(\.isAutoPilotArmed, snapshot.isAutoPilotArmed)
@@ -2094,6 +2123,7 @@ public final class AppState: ObservableObject {
         upNextLoadTask?.cancel()
         isRestoringSet = true // clearing must not overwrite the new folder's saved set
         upNext = []
+        playLog = []
         playedTonight = []
         isRestoringSet = false
         restoreSet()

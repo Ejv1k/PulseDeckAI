@@ -315,7 +315,7 @@ The cache is stored at `PulseDeck_Library/.pulsedeck_ai_cache.json` and conforms
 Every audio track contains four ordered, bounded cue markers:
 $$0.0 \le \text{startTrimCue} \le \text{vocalEntryCue} \le \text{mixOutCue} \le \text{endTrimCue} \le \text{duration}$$
 
-* `startTrimCue`: Bounded marker timestamp estimating initial active audio onset. Used as a reference point for transition alignment. Does **not** truncate ordinary deck playback: loading a deck schedules the audio file from frame zero.
+* `startTrimCue`: Bounded marker timestamp estimating initial active audio onset. Used as a reference point for transition alignment. When the song stays nearly silent for 8 to 40 seconds after it, as many music videos do, a mix brings the song in where it can be heard; a cue set by hand never moves. (`TransitionPlanner.audibleStart`) Does **not** truncate ordinary deck playback: loading a deck schedules the audio file from frame zero.
 * `vocalEntryCue`: Bounded marker timestamp estimating early vocal entry. Calculated via a temporal duration heuristic (`span * 0.12`); offline analyzers write empty `vocalSegments: []` and do **not** perform audio-based vocal detection.
 * `mixOutCue`: Target outro transition marker evaluated by the transition engine and one-shot Auto-Pilot.
 * `endTrimCue`: Bounded marker timestamp estimating trailing silence cutoff for transition planning. Does **not** automatically stop ordinary deck playback: ordinary playback schedules through the entire file length (`file.length`).

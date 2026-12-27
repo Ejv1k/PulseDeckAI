@@ -528,6 +528,53 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         XCTAssertEqual(appState.playLog.map(\.path), ["deck-a.wav", "deck-b.wav", "deck-c.wav"], "Played and mixed songs, in order")
     }
 
+    @MainActor
+    func testTempoReturnsToTheOriginalAfterAMixUnlessTheDJChangesIt() async throws {
+        let fast = 1 + Float(50) / 512 // 9.8 %, where a mix with a wandering tempo can end
+        XCTAssertEqual(AppState.allowedRate(fast - 1 / 512, from: fast), fast - 1 / 512, "One step back, not a jump to 8 %")
+        XCTAssertEqual(AppState.allowedRate(fast + 1 / 512, from: fast), fast, "Never further out")
+        for djTakesOver in [false, true] {
+            try prepareStudio()
+            for (path, deck) in [("deck-a.wav", DeckIdentifier.deckA), ("deck-b.wav", .deckB)] {
+                appState.selectedTrackPath = path
+                appState.loadSelectedTrackIntoDeck(deck: deck)
+                await appState.waitForPendingDeckLoad(deck: deck)
+            }
+            appState.tempoReturnStep = .milliseconds(20)
+            appState.nudgeDeckRate(.deckA, steps: 10)
+            appState.transitionMacroStyle = .beatSyncedBassSwap
+            appState.transitionPhraseBars = 8
+            appState.toggleDeckPlay(deck: .deckA)
+            var shown: [Float] = []
+            let watch = appState.$deckBRate.sink { shown.append($0) }
+            try await executeHardCut() // plays the chosen style to its end
+            XCTAssertEqual(appState.activeTransitionState, .completed)
+            if djTakesOver {
+                XCTAssertTrue(appState.setDeckRate(1.05, deck: .deckB))
+                try await Task.sleep(for: .milliseconds(200))
+                XCTAssertEqual(appState.deckRate(.deckB), 1.05, accuracy: 0.001, "The DJ's tempo stays")
+            } else {
+                // Setting Auto Mix holds the tempo; cancelling it lets the return go on.
+                appState.selectedTrackPath = "deck-a.wav"
+                appState.loadSelectedTrackIntoDeck(deck: .deckA)
+                await appState.waitForPendingDeckLoad(deck: .deckA)
+                await appState.toggleAutoPilot()
+                XCTAssertTrue(appState.isAutoPilotArmed, appState.transitionErrorMessage ?? "")
+                let held = appState.deckRate(.deckB)
+                try await Task.sleep(for: .milliseconds(100))
+                XCTAssertEqual(appState.deckRate(.deckB), held)
+                await appState.toggleAutoPilot()
+                let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+                while appState.deckRate(.deckB) != 1, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+                XCTAssertEqual(coordinator.deckBGraph.timePitchParameters.rate, 1)
+                let back = shown.drop { $0 < 1.015 }
+                XCTAssertGreaterThan(back.count, 2, "In small steps, not one jump")
+                for (before, after) in zip(back, back.dropFirst()) { XCTAssertLessThanOrEqual(abs(after - before), 1.5 / 512) }
+            }
+            watch.cancel()
+        }
+    }
+
     /// The offline engine's clock stands still, so the test moves the mix to its cut.
     @MainActor
     private func executeHardCut() async throws {

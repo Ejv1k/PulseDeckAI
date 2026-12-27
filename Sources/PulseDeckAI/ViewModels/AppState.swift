@@ -187,6 +187,9 @@ public final class AppState: ObservableObject {
     /// Deck a running transition fades out; after completion it is free for the next queued track.
     private var transitionOutgoingDeck: DeckIdentifier?
     private var upNextLoadTask: Task<Void, Never>?
+    private var tempoReturnTask: Task<Void, Never>?
+    /// Time between two 0.2 % steps back to the original tempo; tests shorten it.
+    var tempoReturnStep: Duration = .seconds(1)
     /// Service generation whose completion already fed the queue; `.completed` is reported until the next start.
     private var queueHandledGeneration: UInt64?
 
@@ -1422,12 +1425,18 @@ public final class AppState: ObservableObject {
 
     public func deckRate(_ deck: DeckIdentifier) -> Float { deck == .deckA ? deckARate : deckBRate }
 
+    /// A mix may leave a deck beyond the range; from there it only moves back, without a jump.
+    static func allowedRate(_ rate: Float, from current: Float) -> Float {
+        let slowest = min(tempoRange.lowerBound, current), fastest = max(tempoRange.upperBound, current)
+        return TimePitchParameters.playableRate(min(max(rate, slowest), fastest))
+    }
+
     /// Changes the speed without the key. Refused while a mix is set or running: the mix is timed to this tempo.
     @discardableResult
     public func setDeckRate(_ rate: Float, deck: DeckIdentifier) -> Bool {
         guard rate.isFinite, !isTransitionBusy, pendingSafetyLockAutomationCommands == 0,
               let coordinator = audioCoordinator else { return false }
-        let target = TimePitchParameters.playableRate(min(max(rate, Self.tempoRange.lowerBound), Self.tempoRange.upperBound))
+        let target = Self.allowedRate(rate, from: deckRate(deck))
         let gate = coordinator.transitionExecutionService.automationGate
         let applied = coordinator.monitor.performOnControlQueue { () -> Bool in
             let graph = deck == .deckA ? coordinator.deckAGraph : coordinator.deckBGraph
@@ -1809,6 +1818,29 @@ public final class AppState: ObservableObject {
                 if abs(rate - self[keyPath: path]) > shownStep { self[keyPath: path] = rate }
             }
             assign(\.crossfaderPosition, coordinator.crossfaderPosition)
+        }
+        if completedJustNow, let incoming = snapshot.incomingDeck { returnToOriginalTempo(incoming) }
+    }
+
+    /// A mix leaves the new track at the old one's speed. Bring it back too slowly to notice, or every mix would
+    /// pull the evening further from how the songs really sound. The DJ, the next mix or a second playing deck ends it.
+    private func returnToOriginalTempo(_ deck: DeckIdentifier) {
+        let track = (deck == .deckA ? deckATrack : deckBTrack)?.relativePath
+        var rate = deckRate(deck)
+        tempoReturnTask?.cancel()
+        tempoReturnTask = Task { @MainActor [weak self] in
+            while rate != 1 {
+                guard let pause = self?.tempoReturnStep else { return }
+                do { try await Task.sleep(for: pause) } catch { return }
+                guard let self, self.deckRate(deck) == rate,
+                      (deck == .deckA ? self.deckATrack : self.deckBTrack)?.relativePath == track else { return }
+                // A waiting mix is timed to this tempo. If it is cancelled, the return goes on.
+                if self.isTransitionBusy { continue }
+                guard !(deck == .deckA ? self.isDeckBPlaying : self.isDeckAPlaying) else { return }
+                let step = TimePitchParameters.rateStep
+                self.setDeckRate(abs(rate - 1) <= step ? 1 : rate + (rate > 1 ? -step : step), deck: deck)
+                rate = self.deckRate(deck)
+            }
         }
     }
 

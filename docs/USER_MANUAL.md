@@ -138,6 +138,7 @@ PulseDeck AI **never** requests or opens an audio input channel (`engine.inputNo
   * **`LOAD` Button:** Loads the track currently selected in the Library Browser into the respective deck.
   * **Track Metadata Display:** Shows loaded track filename, formatted duration, analyzed BPM, and Camelot musical key. Displays "No Track Loaded" when empty.
   * **On-Air & Safety Status:** When a deck has nonzero broadcast gain to Master, displays `ON AIR · LOCKED` (or `ON AIR · UNLOCKED`).
+  * **Position Bar:** Shows where the deck is in its track. Click or drag to jump; the jump happens on release. Disabled while the deck is on air with Master Safety Lock on, and during a transition.
   * **`PLAY / PAUSE` Button:** Toggles playback. Can also be triggered via `Space` when the studio view is focused. If the deck is playing on-air and Master Safety Lock is enabled, manual pause is rejected with nonmodal feedback (use `Shift + Space` for one-shot pause).
   * **`STOP` Button (`■`):** Stops playback and rewinds the deck to the beginning. Intercepted by Master Safety Lock if on-air.
   * **`CUE` Button:** Toggles Pre-Fader Listen (PFL) in DJ monitoring headphones (`isCueActive`). Completely isolated from Master FOH sound.

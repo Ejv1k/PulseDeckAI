@@ -125,6 +125,19 @@ final class MasterSafetyLockIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testPositionBarEndStillLeavesMusicToPlay() throws {
+        let f = try Fixture(); defer { f.cleanup() }
+        f.app.setMasterSafetyLockEnabled(false)
+        let end = DeckPositionBar.lastPosition(duration: 30)
+        XCTAssertTrue(f.app.seekDeck(deck: .deckA, to: end))
+        XCTAssertEqual(try XCTUnwrap(f.app.deckPlayheadSeconds(.deckA)), end, accuracy: 0.05)
+        XCTAssertTrue(f.audio.deckAGraph.isMasterPlaying)
+        XCTAssertGreaterThan(try f.peak(f.audio.masterAudioEngine.rawEngine), 0.1)
+        XCTAssertGreaterThan(DeckPositionBar.lastPosition(duration: 0), 0, "A slider needs a non-empty range")
+        XCTAssertEqual(DeckPositionBar.clock(125.9), "2:05")
+    }
+
+    @MainActor
     func testBothCrossfadeMembersAreProtectedDespiteTalkoverAndFocus() throws {
         let f = try Fixture(); defer { f.cleanup() }
         f.app.toggleDeckPlay(deck: .deckB) // Its closed Master fader permits preparation.

@@ -194,6 +194,12 @@ public struct DeckStudioView: View {
                         } else {
                             deckClock(deck: deck, track: track, isPlaying: false)
                         }
+
+                        DeckPositionBar(appState: appState, deck: deck, title: title, duration: track.duration,
+                                        isPlaying: isPlaying,
+                                        isLocked: appState.isTransitionBusy || appState.isMasterDeckProtected(deck),
+                                        color: color)
+                            .id(track.relativePath) // A new track drops a half-finished drag.
                     } else {
                         Text("No Track Loaded")
                             .font(.system(size: 12, weight: .medium))

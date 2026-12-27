@@ -44,6 +44,9 @@ public struct TrackTransitionDescriptor: Sendable, Equatable {
     /// Low-band (bass) waveform peaks spread evenly over `duration`; empty when unknown.
     public let lowBandPeaks: [Float]
 
+    /// Waveform peaks spread evenly over `duration`; empty when unknown.
+    public let peaks: [Float]
+
     /// True when the DJ placed the cues by hand: a mix then starts exactly where they said.
     public let hasManualCues: Bool
 
@@ -55,6 +58,7 @@ public struct TrackTransitionDescriptor: Sendable, Equatable {
         cueMarkers: CueMarkers,
         beatGrid: BeatGrid,
         lowBandPeaks: [Float] = [],
+        peaks: [Float] = [],
         hasManualCues: Bool = false
     ) {
         self.deck = deck
@@ -64,6 +68,7 @@ public struct TrackTransitionDescriptor: Sendable, Equatable {
         self.cueMarkers = cueMarkers
         self.beatGrid = beatGrid
         self.lowBandPeaks = lowBandPeaks
+        self.peaks = peaks
         self.hasManualCues = hasManualCues
     }
 
@@ -77,6 +82,7 @@ public struct TrackTransitionDescriptor: Sendable, Equatable {
             cueMarkers: cacheEntry.cueMarkers,
             beatGrid: cacheEntry.beatGrid,
             lowBandPeaks: cacheEntry.waveformMetadata.lowBandPeaks,
+            peaks: cacheEntry.waveformMetadata.peakValues,
             hasManualCues: cacheEntry.manualOverrides.overriddenFields.contains("cueMarkers")
         )
     }

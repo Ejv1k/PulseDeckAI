@@ -316,10 +316,11 @@ public struct TransitionPlanner: Sendable {
         }
 
         // 4. Choose an actual incoming downbeat without replaying manually trimmed audio.
+        let audible = Self.audibleStart(incoming)
         guard let incomingDownbeat = findAlignedIncomingDownbeat(
             timestamps: incoming.hasManualCues ? incoming.beatGrid.barTimestamps
-                : Self.steadyBars(incoming.beatGrid, from: incoming.cueMarkers.startTrimCue),
-            near: incoming.cueMarkers.startTrimCue,
+                : Self.steadyBars(incoming.beatGrid, from: audible),
+            near: audible,
             duration: incoming.cueMarkers.endTrimCue,
             step: 1
         ) else {
@@ -637,6 +638,27 @@ public struct TransitionPlanner: Sendable {
         return (interval, meanY + (nearest - meanX) * interval)
     }
 
+    /// Where the song can be heard. Music videos often open with half a minute of near silence. That is the start cue,
+    /// unless at least 8 s after it stay under 30 % of the usual level; a song still quiet after 40 s is quiet on purpose.
+    static func audibleStart(_ track: TrackTransitionDescriptor) -> Double {
+        let start = track.cueMarkers.startTrimCue, peaks = track.peaks
+        guard !track.hasManualCues, peaks.count >= 8, track.duration > 0 else { return start }
+        let perSecond = Double(peaks.count) / track.duration
+        // Two seconds at a time: single peaks of a sparse beat are mostly gaps.
+        func level(at time: Double) -> Double? {
+            let lower = Int(time * perSecond), upper = min(peaks.count, Int(((time + 2) * perSecond).rounded(.up)))
+            return upper > lower ? peaks[lower..<upper].reduce(0) { $0 + Double($1) } / Double(upper - lower) : nil
+        }
+        let levels = stride(from: 0, to: track.duration - 2, by: 2).compactMap { level(at: $0) }.sorted()
+        guard !levels.isEmpty else { return start }
+        let typical = levels[levels.count / 2]
+        for second in 0...40 where start + Double(second) < track.duration / 2 {
+            guard let level = level(at: start + Double(second)), level >= 0.3 * typical else { continue }
+            return second < 8 ? start : start + Double(second)
+        }
+        return start
+    }
+
     /// When the track opens quietly (bass under 60 % of its typical level in the first 4 bars from `start`),
     /// the first 8-bar phrase start (within 40 s and the first half) whose next 4 bars reach 80 % of that level: where the
     /// beat is in. Nil when the opening already has bass, there is no bass data, or no phrase qualifies.
@@ -697,7 +719,8 @@ public struct TransitionPlanner: Sendable {
         // MARK: t = 0.0 Initial Setup Events
         events.append(ScheduledTransitionEvent(
             timeOffsetSeconds: 0.0,
-            command: .seek(deck: incoming.deck, positionSeconds: incoming.cueMarkers.startTrimCue),
+            // The song is in before the faders meet, so a quiet opening leaves no hole.
+            command: .seek(deck: incoming.deck, positionSeconds: max(incoming.cueMarkers.startTrimCue, Self.audibleStart(incoming) - 0.4 * durationSeconds)),
             priority: .transportPrep
         ))
         events.append(ScheduledTransitionEvent(
@@ -883,7 +906,7 @@ public struct TransitionPlanner: Sendable {
         if isUsableBeatGrid(descriptor: incoming) {
             guard let downbeat = findAlignedIncomingDownbeat(
                 timestamps: incoming.beatGrid.barTimestamps,
-                near: incoming.cueMarkers.startTrimCue,
+                near: Self.audibleStart(incoming),
                 duration: incoming.cueMarkers.endTrimCue,
                 step: 1
             ) else {
@@ -901,7 +924,7 @@ public struct TransitionPlanner: Sendable {
                                                 before: incoming.cueMarkers.endTrimCue) ?? downbeat
         } else {
             // A hard cut needs only the outgoing grid. Preserve the incoming trim cue for unknown tempo.
-            incomingSeekPos = incoming.cueMarkers.startTrimCue
+            incomingSeekPos = Self.audibleStart(incoming)
         }
 
         let cutOffsetSeconds = max(0.0, cutTime - triggerPosition)

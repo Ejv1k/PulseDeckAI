@@ -536,6 +536,9 @@ final class ProjectorTests: XCTestCase {
         var readsBeforeInitialFrame = 0
         var totalReads = 0
         var observeEmptyPoll = false
+        var emptyReads = 0
+        var heldFrame: (() -> AudioMeterSnapshot?)?
+        var heldBetweenFrames = false
         var stopped = false
         let distributor = AudioMeterSnapshotDistributor { role in
             totalReads += 1
@@ -544,8 +547,14 @@ final class ProjectorTests: XCTestCase {
             if role == .master {
                 masterReads += 1
                 if observeEmptyPoll, snapshot == nil {
-                    observeEmptyPoll = false
-                    emptyPoll.fulfill()
+                    emptyReads += 1
+                    // One read past the limit, so the clearing poll has fully run.
+                    if emptyReads > AudioMeterSnapshotDistributor.emptyPollsBeforeClearing {
+                        observeEmptyPoll = false
+                        emptyPoll.fulfill()
+                    } else if emptyReads == 2 {
+                        heldBetweenFrames = heldFrame?() != nil
+                    }
                 }
             }
             return snapshot
@@ -603,11 +612,13 @@ final class ProjectorTests: XCTestCase {
         statusConsumer.cancel()
         await statusConsumer.value
         let readsAfterFirstCancellation = masterReads
+        heldFrame = { [weak distributor] in distributor?.master }
         observeEmptyPoll = true
         let emptyResult = await XCTWaiter.fulfillment(of: [emptyPoll], timeout: 2)
         XCTAssertEqual(emptyResult, .completed)
         XCTAssertGreaterThan(masterReads, readsAfterFirstCancellation, "Remaining consumer must keep the polling owner alive")
-        XCTAssertNil(distributor.master, "An observed empty destructive-queue poll must clear the cache")
+        XCTAssertTrue(heldBetweenFrames, "A short gap between tap deliveries must not blank the meter")
+        XCTAssertNil(distributor.master, "A lasting run of empty polls must clear the cache")
         // A nil cache after an empty poll is valid. A fresh real frame proves liveness instead.
         XCTAssertTrue(values.withUnsafeBufferPointer {
             pd_meter_ring_push_audio(rings[0], $0.baseAddress, nil, 1, 1024, 44100, 300)

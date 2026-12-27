@@ -168,19 +168,21 @@ public final class CuePreviewPlayer: @unchecked Sendable {
         }
     }
 
-    /// Re-queues a playing preview after recovery restarted the cue engine (the stop reset the node).
+    /// Re-queues the preview after recovery restarted the cue engine (the stop reset the node). A paused
+    /// preview is re-queued too, or its next Play would be silent.
     public func resumeAfterEngineRestart() {
         executeOnControlQueue {
             self.stateLock.lock()
             let playhead = self.currentPlayheadSecondsLocked()
             let file = self._currentAudioFile
-            let shouldResume = self._isPlaying && playhead < self._trackDurationSeconds
+            let wasPlaying = self._isPlaying
+            let hadAudio = (wasPlaying || self._segmentQueued) && playhead < self._trackDurationSeconds
             self.stateLock.unlock()
-            guard shouldResume, let file else { return }
+            guard hadAudio, let file else { return }
             self.invalidateSchedule()
             self.playerNode.stop()
             self.scheduleSegment(file: file, startSeconds: playhead)
-            self.playerNode.play()
+            if wasPlaying { self.playerNode.play() }
         }
     }
 

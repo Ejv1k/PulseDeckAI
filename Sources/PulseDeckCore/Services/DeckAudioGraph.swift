@@ -71,6 +71,7 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
     private var _masterSegmentQueued: Bool = false
     private var _cueSegmentQueued: Bool = false
     private var _masterScheduleGeneration: UInt64 = 0
+    private var _masterRecoveryGenerations: UInt64 = 0 // Bumps made by resumeAfterEngineRestart alone.
     private var _cueScheduleGeneration: UInt64 = 0
     // Last playhead read from a valid render time, per schedule. After the system stops the engine the
     // node has no render time, and the schedule origin alone would rewind the track.
@@ -141,11 +142,12 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
         return _isMasterPlaying && _masterSegmentQueued
     }
 
-    /// Monotonic master schedule generation counter for invalidating stale callbacks.
+    /// Changes whenever the master schedule is replaced by a load, seek or play. Re-queuing the same audio
+    /// after an engine restart does not count, so a running transition survives a device change.
     public var scheduleGeneration: UInt64 {
         stateLock.lock()
         defer { stateLock.unlock() }
-        return _masterScheduleGeneration
+        return _masterScheduleGeneration &- _masterRecoveryGenerations
     }
 
     /// Current playhead position in seconds along the master player timeline.
@@ -594,6 +596,9 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
                 if playhead >= duration - 0.25 {
                     playhead = 0.0
                 }
+                // The node clock still counts the finished segment; stop() resets it to match the new start.
+                self.invalidateSchedule(for: .master)
+                self.masterPlayerNode.stop()
                 self.scheduleMasterSegment(file: masterFile, startSeconds: playhead)
             }
             self.masterPlayerNode.play()
@@ -604,6 +609,8 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
                     if playhead >= duration {
                         playhead = 0.0
                     }
+                    self.invalidateSchedule(for: .cue)
+                    self.cuePlayerNode.stop()
                     self.scheduleCueSegment(file: cueFile, startSeconds: playhead)
                 }
                 self.cuePlayerNode.play()
@@ -692,6 +699,7 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
             let cueFile = self._cueAudioFile
             let masterPlaying = self._isMasterPlaying
             let cuePlaying = self._isCuePlaying || (self._isMasterPlaying && self._isCueActive)
+            let cueFollowsMaster = !self._isCuePlaying && self._isCueActive
             // A paused or pre-rolled deck still believes a segment is queued; the reset node has none.
             let masterQueued = self._masterSegmentQueued
             let cueQueued = self._cueSegmentQueued
@@ -702,6 +710,14 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
             case .master:
                 guard masterPlaying || masterQueued, let masterFile else { return }
                 let playhead = self.currentMasterPlayheadSeconds()
+                self.stateLock.lock()
+                let generationBefore = self._masterScheduleGeneration
+                self.stateLock.unlock()
+                defer {
+                    self.stateLock.lock()
+                    self._masterRecoveryGenerations &+= self._masterScheduleGeneration &- generationBefore
+                    self.stateLock.unlock()
+                }
                 self.invalidateSchedule(for: .master)
                 self.masterPlayerNode.stop()
                 guard playhead < duration else { return }
@@ -709,7 +725,7 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
                 if masterPlaying { self.masterPlayerNode.play() }
             case .cue:
                 guard cuePlaying || cueQueued, let cueFile else { return }
-                let playhead = self.currentCuePlayheadSeconds()
+                let playhead = cueFollowsMaster ? self.currentMasterPlayheadSeconds() : self.currentCuePlayheadSeconds()
                 self.invalidateSchedule(for: .cue)
                 self.cuePlayerNode.stop()
                 guard playhead < duration else { return }
@@ -760,6 +776,8 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
                 if playhead >= duration {
                     playhead = 0.0
                 }
+                self.invalidateSchedule(for: .cue)
+                self.cuePlayerNode.stop()
                 self.scheduleCueSegment(file: cueFile, startSeconds: playhead)
             }
             self.cuePlayerNode.play()

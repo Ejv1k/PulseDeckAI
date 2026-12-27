@@ -573,6 +573,19 @@ final class OutputRoutingStudioTests: XCTestCase {
         XCTAssertEqual(coordinator.boundDevice(for: .master)?.id, "builtin_speakers_uid")
     }
 
+    func testPickingADeviceRestartsACuePausedWhenItsHeadphonesVanished() throws {
+        try coordinator.setOutputDevice(role: .master, uid: "builtin_speakers_uid")
+        try coordinator.setOutputDevice(role: .cue, uid: "wired_headphones_uid")
+        try coordinator.start()
+        XCTAssertTrue(coordinator.cueAudioEngine.isRunning)
+        mockHAL.removeDevice(id: 102)
+        mockHAL.removeDevice(id: 103)
+        coordinator.handleDeviceConfigurationChange()
+        XCTAssertFalse(coordinator.cueAudioEngine.isRunning, "Precondition: only the master's speakers are left")
+        try coordinator.setOutputDevice(role: .cue, uid: "builtin_speakers_uid")
+        XCTAssertTrue(coordinator.cueAudioEngine.isRunning, "The DJ picked a device, so the headphones must play again")
+    }
+
     func testEnginesThatFollowedANewDefaultOutputAreReturnedToTheirDevices() throws {
         try coordinator.setOutputDevice(role: .master, uid: "builtin_speakers_uid")
         try coordinator.setOutputDevice(role: .cue, uid: "wired_headphones_uid")

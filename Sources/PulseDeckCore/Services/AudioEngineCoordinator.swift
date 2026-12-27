@@ -211,6 +211,8 @@ public final class AudioEngineCoordinator: AudioEngineCoordinatorContract, @unch
         case .cue:
             try cueAudioEngine.setOutputDevice(id: uid)
         }
+        // An engine paused because its device vanished was not running, so the bind alone leaves it silent.
+        monitor.reconcileImmediately()
     }
 
     // MARK: - Lifecycle Controls

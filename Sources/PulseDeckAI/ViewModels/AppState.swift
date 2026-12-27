@@ -1678,7 +1678,11 @@ public final class AppState: ObservableObject {
             style = .hardCutOnDrop(bars: transitionPhraseBars, allowFallbackToFilter: false)
         }
 
-        let trigger = autoPilot ? nil : outgoingGraph.currentMasterPlayheadSeconds()
+        var trigger = autoPilot ? nil : outgoingGraph.currentMasterPlayheadSeconds()
+        // A hard cut needs a moment to set its start; a downbeat closer than that would come in late.
+        if case .hardCutOnDrop = style {
+            trigger = trigger.map { $0 + TransitionExecutionService.cutLead * Double(outgoingGraph.timePitchParameters.rate) }
+        }
         guard autoPilot || (trigger?.isFinite == true) else {
             throw TransitionExecutionServiceError.invalidRequest("Outgoing playhead is unavailable")
         }

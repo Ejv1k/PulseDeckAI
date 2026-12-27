@@ -152,6 +152,14 @@ public enum TransitionCommand: Sendable, Equatable {
 
     /// Stop playback rendering and reset buffers.
     case stop(deck: DeckIdentifier)
+
+    var deck: DeckIdentifier {
+        switch self {
+        case .setVolume(let deck, _), .setEQ(let deck, _), .setFilter(let deck, _), .setRate(let deck, _, _),
+             .setEcho(let deck, _, _, _), .seek(let deck, _), .play(let deck), .pause(let deck), .stop(let deck):
+            return deck
+        }
+    }
 }
 
 /// Execution priority used to guarantee deterministic ordering for events scheduled at the exact same timestamp.

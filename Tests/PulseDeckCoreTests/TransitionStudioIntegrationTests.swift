@@ -392,7 +392,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         appState.toggleDeckPlay(deck: .deckA)
 
         XCTAssertTrue(appState.transitionIsReady)
-        await appState.executeTransition()
+        try await executeHardCut()
 
         let snapshot = await coordinator.transitionExecutionService.currentSnapshot()
         XCTAssertEqual(snapshot.activePlan?.style, .hardCutOnDrop(bars: 8, allowFallbackToFilter: false))
@@ -445,7 +445,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         appState.transitionMacroStyle = .hardCutOnDrop
         appState.transitionPhraseBars = 8
         appState.toggleDeckPlay(deck: .deckA)
-        await appState.executeTransition()
+        try await executeHardCut()
         let deadline = ContinuousClock.now.advanced(by: .seconds(3))
         while appState.deckATrack?.relativePath != "deck-c.wav", ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
@@ -468,7 +468,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         XCTAssertEqual(appState.upNext, ["deck-d.wav"])
 
         // A second instant transition (B out, A in) must feed the queue again.
-        await appState.executeTransition()
+        try await executeHardCut()
         let second = ContinuousClock.now.advanced(by: .seconds(3))
         while appState.deckBTrack?.relativePath != "deck-d.wav", ContinuousClock.now < second {
             try await Task.sleep(for: .milliseconds(20))
@@ -479,6 +479,40 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         XCTAssertEqual(appState.deckBTrack?.relativePath, "deck-d.wav")
         XCTAssertEqual(appState.upNext, [])
         XCTAssertEqual(appState.playLog.map(\.path), ["deck-a.wav", "deck-b.wav", "deck-c.wav"], "Played and mixed songs, in order")
+    }
+
+    /// The offline engine's clock stands still, so the test moves the mix to its cut.
+    @MainActor
+    private func executeHardCut() async throws {
+        await appState.executeTransition()
+        let service = coordinator.transitionExecutionService
+        let snapshot = await service.currentSnapshot()
+        if case .inProgress = snapshot.state, let plan = snapshot.activePlan {
+            _ = try await service.advance(to: plan.startTimestampSeconds + plan.durationSeconds)
+        }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while appState.activeTransitionState != .completed, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// Without that moment the incoming track cannot start on the downbeat and comes in late.
+    @MainActor
+    func testHardCutSkipsADownbeatTooCloseToPrepare() async throws {
+        try prepareStudio()
+        for (path, deck) in [("deck-a.wav", DeckIdentifier.deckA), ("deck-b.wav", .deckB)] {
+            appState.selectedTrackPath = path
+            appState.loadSelectedTrackIntoDeck(deck: deck)
+            await appState.waitForPendingDeckLoad(deck: deck)
+        }
+        appState.transitionMacroStyle = .hardCutOnDrop
+        let bars = try XCTUnwrap(appState.deckATrack).beatGrid.barTimestamps
+        XCTAssertTrue(appState.seekDeck(deck: .deckA, to: bars[2] - 0.05))
+        appState.toggleDeckPlay(deck: .deckA)
+        await appState.executeTransition()
+        let running = await coordinator.transitionExecutionService.currentSnapshot().activePlan
+        let plan = try XCTUnwrap(running, appState.transitionErrorMessage ?? "")
+        XCTAssertEqual(plan.startTimestampSeconds + plan.durationSeconds, bars[3], accuracy: 0.001)
     }
 
     /// The player rounds every speed to 1/512, which alone would pull the tracks apart during a long mix.
@@ -567,7 +601,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         appState.transitionMacroStyle = .hardCutOnDrop
         appState.transitionPhraseBars = 8
         appState.toggleDeckPlay(deck: .deckA)
-        await appState.executeTransition()
+        try await executeHardCut()
         for await _ in started {} // The freed deck is now loading the queued track from a slow disk.
 
         appState.transitionMacroStyle = .filterEchoWash
@@ -601,7 +635,7 @@ final class TransitionStudioIntegrationTests: XCTestCase {
         appState.transitionMacroStyle = .hardCutOnDrop
         appState.transitionPhraseBars = 8
         appState.toggleDeckPlay(deck: .deckA)
-        await appState.executeTransition()
+        try await executeHardCut()
         let deadline = ContinuousClock.now.advanced(by: .seconds(3))
         while appState.upNext.first == "gone.wav", ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))

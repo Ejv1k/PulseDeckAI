@@ -191,6 +191,13 @@ public actor TransitionExecutionService {
     /// Exact tempo the mix wants from the incoming deck, and how far (seconds) the playable steps let it slip.
     private var incomingRateTarget: Float?
     private var incomingSlip = 0.0
+    /// The incoming deck of a hard cut already has its exact start; the plan must not touch it again.
+    private var isCutStartSet = false
+    /// How long before a hard cut the incoming deck gets its exact start.
+    public static let cutLead = 0.15
+    /// The deck clock runs this far ahead of what the fader mutes (measured), so the outgoing track would
+    /// end before the beat.
+    private static let faderDelay = 0.045
     private var autoPilotNotice: String?
     /// Outgoing rate the active plan was built for; pitch rides are bounded against this, not the last step.
     private var planOutgoingRate: Float = 1.0
@@ -322,6 +329,7 @@ public actor TransitionExecutionService {
         initialIncomingTimePitch = deckGraph(for: plan.incomingDeck).timePitchParameters
         incomingRateTarget = nil
         incomingSlip = 0
+        isCutStartSet = false
         autoPilotNotice = nil
         armedRequest = nil
         armedTriggerPosition = nil
@@ -494,6 +502,7 @@ public actor TransitionExecutionService {
         initialOutgoingRate = 1
         initialIncomingTimePitch = nil
         incomingRateTarget = nil
+        isCutStartSet = false
         lastObservedDeckGeneration.removeAll(keepingCapacity: true)
     }
 
@@ -538,7 +547,10 @@ public actor TransitionExecutionService {
                 return []
             }
 
-            if pos >= (triggerPosition - 1e-4) {
+            // A hard cut on the cue itself still needs time to set its start.
+            var lead = 0.0
+            if case .hardCutOnDrop = request.style { lead = Self.cutLead * Double(request.outgoingPlaybackRate) }
+            if pos >= (triggerPosition - lead - 1e-4) {
                 let deck = request.outgoingTrack.deck
                 let deckGen = deckGeneration(for: deck)
                 let key = AutoPilotFiredKey(deck: deck, generation: deckGen)
@@ -584,12 +596,20 @@ public actor TransitionExecutionService {
 
             guard playheadSeconds != nil || isMasterEngineRunning() else { return [] }
             let playing = isPlaying(for: plan.outgoingDeck)
-            guard playing || playheadSeconds != nil else {
+            let cutTime = plan.startTimestampSeconds + plan.durationSeconds
+            // The outgoing track ended or was paused in the last moment of the cut: the incoming one is on.
+            let isPastCut = isCutStartSet && !playing && (lastTickedPosition ?? 0) >= cutTime
+            guard playing || playheadSeconds != nil || isPastCut else {
+                if isCutStartSet, let incoming = concreteDeckGraph(for: plan.incomingDeck), let position = plan.incomingSeek {
+                    incoming.prepareMasterPlayback(at: position) // Paused before the cut: take the start back.
+                    lastObservedDeckGeneration[plan.incomingDeck] = deckGeneration(for: plan.incomingDeck)
+                    isCutStartSet = false
+                }
                 // Outgoing deck is paused: pause timeline progression without advancing or restarting
                 return []
             }
 
-            let pos = playheadSeconds ?? currentPlayhead(for: plan.outgoingDeck)
+            let pos = isPastCut ? cutTime + Self.cutLead : playheadSeconds ?? currentPlayhead(for: plan.outgoingDeck)
             guard pos.isFinite && !pos.isNaN else {
                 throw TransitionExecutionServiceError.nonFinitePlayhead(pos)
             }
@@ -599,13 +619,20 @@ public actor TransitionExecutionService {
                 return []
             }
 
+            setCutStartIfDue(plan: plan, position: pos)
+            var duePosition = pos
+            // A track that ends right at the cut has no clock left to wait for.
+            if isCutStartSet, pos < trackDuration(for: plan.outgoingDeck) - 0.001 {
+                duePosition = max(pos - Self.faderDelay * Double(liveOutRate), sm.lastPositionSeconds ?? -.infinity)
+            }
             // Later tempo steps of the plan must keep following a pitch the DJ has moved since the start.
             let followed = initialOutgoingRate / planOutgoingRate
-            let dueCommands = try sm.advance(to: pos).map { command -> TransitionCommand in
+            var dueCommands = try sm.advance(to: duePosition).map { command -> TransitionCommand in
                 guard case .beatSyncedBassSwap = plan.style, case .setRate(let deck, let rate, let keyLock) = command,
                       deck == plan.incomingDeck else { return command }
                 return .setRate(deck: deck, rate: rate * followed, keyLock: keyLock)
             }
+            if isCutStartSet { dueCommands.removeAll { $0.deck == plan.incomingDeck } }
             self.stateMachine = sm
             if let last = lastTickedPosition { holdIncomingTempo(plan: plan, elapsed: (pos - last) / Double(liveOutRate)) }
             lastTickedPosition = pos
@@ -645,14 +672,32 @@ public actor TransitionExecutionService {
         if rate != graph.timePitchParameters.rate { graph.timePitchParameters.rate = rate }
     }
 
-    /// Starts the incoming deck of a beat-matched mix on the outgoing beat. False: use a plain start.
+    /// A hard cut enters at full volume, so its first beat must be neither late nor clipped: the start is
+    /// set shortly before the cut, and the deck stays silent until then.
+    private func setCutStartIfDue(plan: TransitionPlan, position: Double) {
+        guard plan.isHardCut, !isCutStartSet, let seek = plan.incomingSeek,
+              let incoming = concreteDeckGraph(for: plan.incomingDeck), let outgoing = concreteDeckGraph(for: plan.outgoingDeck) else { return }
+        let cutTime = plan.startTimestampSeconds + plan.durationSeconds
+        let rate = Double(outgoing.timePitchParameters.rate)
+        guard ((DeckAudioGraph.shortestStartLead + 0.01) * rate...Self.cutLead * rate).contains(cutTime - position) else { return }
+        executeCommands(plan.events.map(\.command).filter { command in
+            guard command.deck == plan.incomingDeck else { return false }
+            switch command {
+            case .setRate, .setEQ, .setFilter: return true
+            default: return false
+            }
+        })
+        guard incoming.playMaster(alignedTo: outgoing, leaderPosition: cutTime, ownPosition: seek) else { return }
+        incoming.volume = 1
+        lastObservedDeckGeneration[plan.incomingDeck] = deckGeneration(for: plan.incomingDeck)
+        isCutStartSet = true
+    }
+
+    /// Starts the incoming deck, still silent, exactly in place against the outgoing one. False: use a plain start.
     private func startOnBeat(_ deck: DeckIdentifier) -> Bool {
-        guard let plan = activePlan, deck == plan.incomingDeck, case .beatSyncedBassSwap = plan.style,
+        guard let plan = activePlan, deck == plan.incomingDeck, !plan.isHardCut,
               let incoming = concreteDeckGraph(for: deck), let outgoing = concreteDeckGraph(for: plan.outgoingDeck),
-              let position = plan.events.lazy.compactMap({ event -> Double? in
-                  if case .seek(deck, let position) = event.command { return position }
-                  return nil
-              }).first else { return false }
+              let position = plan.incomingSeek else { return false }
         return incoming.playMaster(alignedTo: outgoing, leaderPosition: plan.startTimestampSeconds, ownPosition: position)
     }
 
@@ -920,5 +965,22 @@ public actor TransitionExecutionService {
         driverGeneration &+= 1
         driverTask?.cancel()
         driverTask = nil
+    }
+}
+
+private extension TransitionPlan {
+    /// The incoming track starts only at the very end, at full volume.
+    var isHardCut: Bool {
+        events.contains { event in
+            guard case .play(incomingDeck) = event.command else { return false }
+            return event.timeOffsetSeconds >= durationSeconds - 1e-9
+        }
+    }
+
+    var incomingSeek: Double? {
+        events.lazy.compactMap { event -> Double? in
+            if case .seek(incomingDeck, let position) = event.command { return position }
+            return nil
+        }.first
     }
 }

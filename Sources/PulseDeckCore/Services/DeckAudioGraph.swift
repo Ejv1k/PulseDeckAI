@@ -664,18 +664,22 @@ public final class DeckAudioGraph: DeckAudioGraphContract, @unchecked Sendable {
         }
     }
 
+    /// Seconds needed to read the first buffers before an exact start.
+    static let shortestStartLead = 0.04
+
     /// Starts this deck exactly where it belongs against a playing deck. A plain `play()` is heard 30-70 ms
-    /// late, an audible flam in a beat-matched mix. The start is set a moment ahead, and this deck skips the
-    /// part of its track that moment covers. Returns false when there is no live clock to follow.
+    /// late, an audible flam in a beat-matched mix. Asked early enough, nothing is lost. Asked at the last
+    /// moment, the start is set 80 ms ahead and this deck skips the part of its track that covers. Returns false when there is no live clock to follow.
     func playMaster(alignedTo leader: DeckAudioGraph, leaderPosition: Double, ownPosition: Double) -> Bool {
         executeOnControlQueue {
             guard let render = leader.masterPlayerNode.lastRenderTime, render.isHostTimeValid,
                   leader.isMasterPlaying,
                   let engine = masterPlayerNode.engine, engine.isRunning, !engine.isInManualRenderingMode else { return false }
-            let lead = 0.08 // Longer than reading the first buffers takes.
-            let start = AVAudioTime.seconds(forHostTime: render.hostTime) + lead
             let leaderRate = Double(leader.timePitchParameters.rate)
-            let elapsed = (leader.currentMasterPlayheadSeconds() - leaderPosition) / leaderRate + lead
+            let untilDue = (leaderPosition - leader.currentMasterPlayheadSeconds()) / leaderRate
+            let lead = untilDue >= Self.shortestStartLead ? untilDue : 0.08
+            let start = AVAudioTime.seconds(forHostTime: render.hostTime) + lead
+            let elapsed = lead - untilDue
             guard elapsed >= 0, elapsed < 1 else { return false }
             prepareMasterPlayback(at: ownPosition + elapsed * Double(timePitchParameters.rate))
             stateLock.lock()

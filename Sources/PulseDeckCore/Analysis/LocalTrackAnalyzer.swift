@@ -25,7 +25,7 @@ public enum LocalAnalysisError: Error, LocalizedError, Equatable {
 /// Unknown tempo uses BPM 0, confidence 0 and no beat timestamps. Schema 1.0.0 requires a
 /// positive interval, so an empty grid carries a neutral 1-second interval with no rhythmic meaning.
 public struct LocalTrackAnalyzer: Sendable {
-    public static let analyzerVersion = "local-dsp-1-key1"
+    public static let analyzerVersion = "local-dsp-1-key1-mix1"
     private let waveformBinLimit = 4_096
     private let maximumDuration = 6 * 60 * 60.0
     private let chunkFrames: AVAudioFrameCount = 8_192
@@ -81,6 +81,7 @@ public struct LocalTrackAnalyzer: Sendable {
         let upperAlpha = Float(min(1, 2 * Double.pi * min(2_500, sampleRate * 0.4) / sampleRate))
 
         while frameOffset < frameCount {
+            try Task.checkCancellation()
             let requested = AVAudioFrameCount(min(Int64(chunkFrames), frameCount - frameOffset))
             do { guard try file.readChunk(into: buffer, frameCount: requested) else { break } }
             catch { throw LocalAnalysisError.unreadableAudio(error.localizedDescription) }

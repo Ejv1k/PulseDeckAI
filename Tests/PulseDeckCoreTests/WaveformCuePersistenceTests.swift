@@ -651,6 +651,40 @@ final class WaveformCuePersistenceTests: XCTestCase, @unchecked Sendable {
     }
 
     @MainActor
+    func testQuitWaitsForTheCueBeingSaved() async throws {
+        let (root, a, _, _) = try makeLibrary()
+        let started = XCTestExpectation(description: "Save")
+        let persistence = HeldWaveformPersistence(started: [started])
+        let editor = WaveformEditorModel(libraryRootURL: root, persistence: persistence)
+        let app = AppState(libraryRootURL: root, waveformEditorModel: editor)
+        let delegate = PulseDeckAppDelegate()
+        delegate.appState = app
+        await select(app, a.relativePath)
+        XCTAssertEqual(delegate.quitAfterSaving(reply: { XCTFail("Nothing to wait for") }), .terminateNow)
+
+        editor.setCue(.startTrim, toTime: 6)
+        await completed(started)
+        let quit = XCTestExpectation(description: "Quit allowed")
+        XCTAssertEqual(delegate.quitAfterSaving(reply: { quit.fulfill() }), .terminateLater)
+        await persistence.releaseAll()
+        await completed(quit)
+        XCTAssertEqual(try diskEntry(a.relativePath, root: root).cueMarkers.startTrimCue, 6)
+    }
+
+    @MainActor
+    func testGrabbingACueWithoutMovingItIsNotAnEdit() async throws {
+        let (root, a, _, _) = try makeLibrary()
+        let editor = WaveformEditorModel(libraryRootURL: root)
+        let app = AppState(libraryRootURL: root, waveformEditorModel: editor)
+        await select(app, a.relativePath)
+        editor.beginDrag(cue: .startTrim)
+        editor.updateDrag(cue: .startTrim, toTime: a.cueMarkers.startTrimCue)
+        editor.endDrag(cue: .startTrim)
+        XCTAssertFalse(editor.isSaving)
+        XCTAssertEqual(try diskEntry(a.relativePath, root: root), a, "The cue stays free for later analysis to move")
+    }
+
+    @MainActor
     func testPendingSaveForAnotherLibraryCannotPolluteCurrentSelection() async throws {
         let (firstRoot, a, _, _) = try makeLibrary()
         let (secondRoot, otherA, _, _) = try makeLibrary()

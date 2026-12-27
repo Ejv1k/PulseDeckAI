@@ -1056,6 +1056,10 @@ public final class AppState: ObservableObject {
         let method = selectedAnalysisMethod
         let paths = crate.audioFiles.map { "\(crate.folderName)/\($0)" }.filter { path in
             guard let entry = loadedCache?.tracks[path], entry.analyzerVersion != "unanalysed-playback" else { return true }
+            // A file replaced under the same name keeps its old entry, which no deck accepts any more.
+            if !LibraryTrackSource.isSHA256(entry.fileFingerprint),
+               let onDisk = try? LibraryTrackSource.fingerprint(at: libraryRootURL.appendingPathComponent(path)),
+               onDisk != entry.fileFingerprint { return true }
             switch method {
             case .nativeModel:
                 return entry.analyzerVersion != NativeRhythmTrackAnalyzer.analyzerVersion
@@ -1076,8 +1080,10 @@ public final class AppState: ObservableObject {
             for (index, path) in paths.enumerated() {
                 guard let self, !Task.isCancelled, self.crateBatchID == batchID,
                       self.libraryRootURL.standardizedFileURL == root.standardizedFileURL else { break }
+                let userRun = self.analysisTask
                 let task = self.analyzeTrack(relativePath: path, method: method)
-                self.crateCurrentTrackTask = task
+                // The DJ may already be analyzing this very track; Stop must not cancel that run.
+                self.crateCurrentTrackTask = task == userRun ? nil : task
                 await task.value
                 // Our run was cancelled by a manual Analyze elsewhere: stop the batch instead of fighting it.
                 if task.isCancelled { break }
@@ -1219,7 +1225,8 @@ public final class AppState: ObservableObject {
                     throw LibraryTrackSource.Failure("The file changed during analysis. Analyze it again after the copy completes.")
                 }
                 try await self.waveformEditorModel.persistAnalyzedTrack(entry, libraryRootURL: root)
-                guard !Task.isCancelled, self.libraryRootURL.standardizedFileURL == root.standardizedFileURL else { return }
+                // Saved, so finish even if Stop came during the write; otherwise the row stays "analyzing" for good.
+                guard self.libraryRootURL.standardizedFileURL == root.standardizedFileURL else { return }
                 guard self.activeAnalysisToken == token else { return }
 
                 self.analysisStatuses[relativePath] = .complete
@@ -1732,6 +1739,15 @@ public final class AppState: ObservableObject {
             await self.waitForPendingDeckLoad(deck: deck)
             // A track that failed to load must not block the queue behind it; the deck shows why.
             // A load the DJ superseded meanwhile succeeds and clears the message, so it is not a failure.
+            // A mix started meanwhile refuses the load: that is no bad file. Try again if the mix is called off;
+            // a finished mix replaces this task with its own load.
+            if self.deckLoadRefusal(deck: deck) != nil {
+                while self.isTransitionBusy || self.pendingSafetyLockAutomationCommands > 0 {
+                    do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                }
+                if !Task.isCancelled { self.loadUpNext(into: deck) }
+                return
+            }
             if self.deckLoadRequestIDs[deck] == nil, self.deckLoadMessage(for: deck) != nil,
                (deck == .deckA ? self.deckATrack : self.deckBTrack)?.relativePath != next, self.upNext.first == next {
                 self.upNext.removeFirst()

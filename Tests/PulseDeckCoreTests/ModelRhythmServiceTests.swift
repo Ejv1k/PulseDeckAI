@@ -183,6 +183,23 @@ final class ModelRhythmServiceTests: XCTestCase {
         XCTAssertEqual(resampled.count, 22050, accuracy: 50)
     }
 
+    func testStereoAnalysisHearsBothChannels() throws {
+        let url = tempDir.appendingPathComponent("rightOnly.wav")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: format.settings)
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44100)!
+            buffer.frameLength = 44100
+            for i in 0..<44100 {
+                buffer.floatChannelData![0][i] = 0
+                buffer.floatChannelData![1][i] = 0.5 * sin(2 * .pi * 440 * Float(i) / 44100)
+            }
+            try file.write(from: buffer)
+        }
+        let peak = try SlaneyMelSpectrogram.loadAudioSamples(from: url).map(abs).max() ?? 0
+        XCTAssertEqual(peak, 0.25, accuracy: 0.03, "Mono is the average of left and right, not left alone")
+    }
+
     func testLoopedAudioSampleLoadingExactFrames() throws {
         // 30,429 frames (non-power-of-two, 1.38s at 22,050 Hz)
         let exactFrames = 30429

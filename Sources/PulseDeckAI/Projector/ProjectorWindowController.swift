@@ -167,7 +167,6 @@ public final class ProjectorWindowController: NSObject, NSWindowDelegate {
     public func toggleFullscreen() {
         guard let win = window else { return }
         win.toggleFullScreen(nil)
-        viewModel?.isFullscreen = win.styleMask.contains(.fullScreen)
     }
 
     // MARK: - NSWindowDelegate
@@ -177,15 +176,6 @@ public final class ProjectorWindowController: NSObject, NSWindowDelegate {
         (notification.object as? NSWindow)?.contentView = nil
         self.window = nil
         viewModel?.isWindowOpen = false
-        viewModel?.isFullscreen = false
-    }
-
-    public func windowDidEnterFullScreen(_ notification: Notification) {
-        viewModel?.isFullscreen = true
-    }
-
-    public func windowDidExitFullScreen(_ notification: Notification) {
-        viewModel?.isFullscreen = false
     }
 
     // MARK: - Display Disconnect Handling

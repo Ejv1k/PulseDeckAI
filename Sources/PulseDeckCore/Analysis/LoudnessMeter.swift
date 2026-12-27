@@ -113,7 +113,6 @@ public enum LoudnessMeter {
             a0 = 1 + k / q2 + k * k
             highPass = Biquad(b0: 1, b1: -2, b2: 1, a1: 2 * (k * k - 1) / a0, a2: (1 - k / q2 + k * k) / a0)
         }
-        mutating func process(_ x: Double) -> Double { highPass.process(shelf.process(x)) }
         /// Both sections as vDSP expects them: [b0, b1, b2, a1, a2] per section.
         var vDSPCoefficients: [Double] {
             [shelf.b0, shelf.b1, shelf.b2, shelf.a1, shelf.a2, highPass.b0, highPass.b1, highPass.b2, highPass.a1, highPass.a2]
@@ -122,15 +121,5 @@ public enum LoudnessMeter {
 
     struct Biquad {
         let b0, b1, b2, a1, a2: Double
-        private var z1 = 0.0, z2 = 0.0
-        init(b0: Double, b1: Double, b2: Double, a1: Double, a2: Double) {
-            self.b0 = b0; self.b1 = b1; self.b2 = b2; self.a1 = a1; self.a2 = a2
-        }
-        mutating func process(_ x: Double) -> Double { // Transposed direct form II.
-            let y = b0 * x + z1
-            z1 = b1 * x - a1 * y + z2
-            z2 = b2 * x - a2 * y
-            return y
-        }
     }
 }

@@ -291,11 +291,6 @@ public struct TransitionPlan: Sendable, Equatable, Identifiable {
     public var endTimestampSeconds: Double {
         startTimestampSeconds + durationSeconds
     }
-
-    /// Total count of discrete scheduled commands.
-    public var totalEventCount: Int {
-        events.count
-    }
 }
 
 // MARK: - Transition State
@@ -321,7 +316,6 @@ public enum TransitionState: Sendable, Equatable {
 public enum TransitionPlanningError: LocalizedError, Sendable, Equatable {
     case sameDeck(DeckIdentifier)
     case invalidDuration(deck: DeckIdentifier, duration: Double)
-    case invalidBPM(deck: DeckIdentifier, bpm: Double)
     case tempoDifferenceExceedsThreshold(outgoingBPM: Double, incomingBPM: Double, deltaPercent: Double)
     case missingBeatGrid(deck: DeckIdentifier, reason: String)
     case invalidCueMarkers(deck: DeckIdentifier, reason: String)
@@ -337,8 +331,6 @@ public enum TransitionPlanningError: LocalizedError, Sendable, Equatable {
             return "Outgoing and incoming tracks cannot share the same deck: \(deck.rawValue)"
         case .invalidDuration(let deck, let duration):
             return "Track on \(deck.rawValue) has invalid duration: \(duration)s (must be positive and finite)"
-        case .invalidBPM(let deck, let bpm):
-            return "Track on \(deck.rawValue) has invalid BPM: \(bpm) (must be positive and finite)"
         case .tempoDifferenceExceedsThreshold(let outBPM, let inBPM, let delta):
             return String(format: "BPM difference %.2f%% between %.1f and %.1f must be below 6.0%% for a beat-synced transition", delta, outBPM, inBPM)
         case .missingBeatGrid(let deck, let reason):

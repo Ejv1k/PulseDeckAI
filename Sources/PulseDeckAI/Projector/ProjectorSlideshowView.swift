@@ -119,11 +119,18 @@ public struct ProjectorSlideshowView: View {
 final class ProjectorPhotoAnimation: ObservableObject {
     @Published private(set) var scale: CGFloat = 1
     private var startTask: Task<Void, Never>?
+    private let reduceMotion: () -> Bool
+
+    /// Tests pass the setting themselves, so they do not depend on the Mac they run on.
+    init(reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) {
+        self.reduceMotion = reduceMotion
+    }
 
     deinit { startTask?.cancel() }
 
     func start() {
         reset()
+        guard !reduceMotion() else { return }
         startTask = Task { @MainActor [weak self] in
             // onAppear has mounted the unscaled image before this new animation transaction.
             await Task.yield()

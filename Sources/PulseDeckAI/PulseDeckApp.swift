@@ -210,19 +210,19 @@ public struct PulseDeckApp: App {
 
                 Divider()
 
-                Button("Mode 1: Audio Spectrum Visualizer") {
+                Button("Mode 1: Spectrum") {
                     projectorViewModel.setMode(.fftVisualizer)
                 }
 
-                Button("Mode 2: Media Slideshow") {
+                Button("Mode 2: Photos & Videos") {
                     projectorViewModel.setMode(.mediaSlideshow)
                 }
 
-                Button("Mode 3: Now Playing & Event Title") {
+                Button("Mode 3: Now Playing") {
                     projectorViewModel.setMode(.nowPlaying)
                 }
 
-                Button("Mode 4: Blackout Screen") {
+                Button("Mode 4: Blackout") {
                     projectorViewModel.setMode(.blackout)
                 }
 

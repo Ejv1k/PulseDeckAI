@@ -714,7 +714,7 @@ final class LibraryDeckWorkflowTests: XCTestCase {
             let generation = f.audio.deckAGraph.scheduleGeneration
             if useSHA {
                 XCTAssertEqual(f.app.deckATrack?.bpm, 0, "Full-file SHA checking must not block loading")
-                XCTAssertTrue(f.app.deckLoadMessage(for: .deckA)?.contains("Validating") == true)
+                XCTAssertTrue(f.app.deckLoadMessage(for: .deckA)?.contains("Checking") == true)
             }
             await f.app.waitForPendingDeckAnalysisValidation(deck: .deckA)
             XCTAssertEqual(f.app.deckATrack?.fileFingerprint, entry.fileFingerprint)

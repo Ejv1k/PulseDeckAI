@@ -18,8 +18,8 @@ public struct ProjectorBannerEditorView: View {
         VStack(alignment: .leading, spacing: 20) {
             // Header
             HStack {
-                Text("PROJECTOR CONTROLS & EVENT BANNER")
-                    .font(.system(size: 14, weight: .bold, design: .monospaced))
+                Text("Projector")
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundColor(DJTheme.cue)
                 Spacer()
                 Button("Done") {
@@ -31,8 +31,8 @@ public struct ProjectorBannerEditorView: View {
 
             // Mode Selector
             VStack(alignment: .leading, spacing: 8) {
-                Text("ACTIVE PRESENTATION MODE")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                Text("Show")
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(DJTheme.textMuted)
 
                 HStack(spacing: 8) {
@@ -41,8 +41,8 @@ public struct ProjectorBannerEditorView: View {
                             viewModel.setMode(mode)
                         }) {
                             VStack(spacing: 4) {
-                                Text("[\(mode.keyLabel)]")
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                Text(mode.keyLabel)
+                                    .font(.system(size: 10, weight: .bold))
                                 Text(mode.title)
                                     .font(.system(size: 11, weight: .medium))
                                     .multilineTextAlignment(.center)
@@ -63,44 +63,44 @@ public struct ProjectorBannerEditorView: View {
 
             // Event Banner Text Editor
             VStack(alignment: .leading, spacing: 8) {
-                Text("EVENT BANNER TEXT (MODE 3)")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                Text("Event title")
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(DJTheme.textMuted)
 
-                TextField("Enter event title, wedding couple, or venue name", text: $viewModel.eventBannerText)
+                TextField("Event, couple or venue name", text: $viewModel.eventBannerText)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 13, weight: .medium))
 
-                Text("Appears at the top of the Mode 3 Now Playing presentation card.")
+                Text("Shown above the song in Now Playing.")
                     .font(.system(size: 11))
                     .foregroundColor(DJTheme.textMuted)
             }
 
             // Media Slideshow Controls
             VStack(alignment: .leading, spacing: 8) {
-                Text("MEDIA SLIDESHOW (MODE 2)")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                Text("Photos and videos")
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(DJTheme.textMuted)
 
                 HStack(spacing: 12) {
-                    Button("Previous Slide") {
+                    Button("Previous") {
                         viewModel.previousSlide()
                     }
                     .disabled(viewModel.mediaService.items.isEmpty)
 
-                    Button("Next Slide") {
+                    Button("Next") {
                         viewModel.nextSlide()
                     }
                     .disabled(viewModel.mediaService.items.isEmpty)
 
-                    Button("Rescan Media Crate") {
+                    Button("Rescan") {
                         viewModel.rescanMedia()
                     }
 
                     Spacer()
 
-                    Text("\(viewModel.mediaService.items.count) items loaded")
-                        .font(.system(size: 11, design: .monospaced))
+                    Text("\(viewModel.mediaService.items.count) items")
+                        .font(.system(size: 11))
                         .foregroundColor(DJTheme.textSecondary)
                 }
             }

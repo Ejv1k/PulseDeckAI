@@ -7,10 +7,12 @@ import PulseDeckCore
 /// with smooth peak ballistics and zero audio real-time allocations.
 public struct ProjectorSpectrumView: View {
     @ObservedObject var viewModel: ProjectorViewModel
+    @ObservedObject private var visualizer: ProjectorVisualizerFeed
     @ObservedObject var appState: AppState
 
     public init(viewModel: ProjectorViewModel, appState: AppState) {
         self.viewModel = viewModel
+        self.visualizer = viewModel.visualizer
         self.appState = appState
     }
 
@@ -23,7 +25,7 @@ public struct ProjectorSpectrumView: View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let height = proxy.size.height
-            let barCount = viewModel.visualizerFrame.bands.count
+            let barCount = visualizer.frame.bands.count
             let spacing: CGFloat = max(4.0, width * 0.008)
             let totalSpacing = spacing * CGFloat(barCount + 1)
             let barWidth = max(2.0, (width - totalSpacing) / CGFloat(barCount))
@@ -35,7 +37,7 @@ public struct ProjectorSpectrumView: View {
                 // Bars container
                 HStack(alignment: .bottom, spacing: spacing) {
                     ForEach(0..<barCount, id: \.self) { index in
-                        let bandValue = CGFloat(viewModel.visualizerFrame.bands[index])
+                        let bandValue = CGFloat(visualizer.frame.bands[index])
                         let barHeight = max(4.0, bandValue * maxBarHeight)
 
                         RoundedRectangle(cornerRadius: 3)

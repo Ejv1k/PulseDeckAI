@@ -273,6 +273,7 @@ final class ProjectorTests: XCTestCase {
         let (artist3, title3) = ProjectorViewModel.parseArtistAndTitle(from: "Swedish House Mafia - Don't You Worry Child (Radio Edit).m4a")
         XCTAssertEqual(artist3, "Swedish House Mafia")
         XCTAssertEqual(title3, "Don't You Worry Child (Radio Edit)")
+        XCTAssertEqual(ProjectorViewModel.parseArtistAndTitle(from: "ABBA - Gimme! (Official Video).mp3").title, "Gimme!")
     }
 
     func testNowPlayingBannerCustomization() {
@@ -444,7 +445,7 @@ final class ProjectorTests: XCTestCase {
 
         // In blackout mode, visualizer and media continue idle behavior without mutating audio transport
         XCTAssertEqual(vm.currentMode.id, 4)
-        XCTAssertEqual(vm.currentMode.title, "Blackout Screen")
+        XCTAssertEqual(vm.currentMode.title, "Blackout")
 
         vm.teardown()
     }
@@ -674,12 +675,16 @@ final class ProjectorTests: XCTestCase {
         vm.updateVisualizer(snapshot: makeSnapshot(rms: 0.5, peak: 0.8,
                                                   spectrum: Array(repeating: 0.2, count: 512)))
         var publications = 0
-        let token = vm.$visualizerFrame.dropFirst().sink { _ in publications += 1 }
+        var windowRedraws = 0
+        let redraws = vm.objectWillChange.sink { windowRedraws += 1 }
+        let token = vm.visualizer.$frame.dropFirst().sink { _ in publications += 1 }
         let updates = Task { await vm.runPresentationUpdates(from: state) }
         try await waitUntil { publications > 0 }
         updates.cancel()
         await updates.value
         let stopped = publications
+        XCTAssertEqual(windowRedraws, 0, "Spectrum frames must not redraw the DJ's window")
+        withExtendedLifetime(redraws) {}
         try await Task.sleep(for: .milliseconds(75))
         XCTAssertEqual(publications, stopped)
         withExtendedLifetime(token) {}
@@ -936,6 +941,13 @@ final class ProjectorTests: XCTestCase {
                        "A failed video must not freeze the slideshow")
     }
 
+    func testReduceMotionKeepsPhotosStill() async throws {
+        let still = ProjectorPhotoAnimation(reduceMotion: { true })
+        still.start()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(still.scale, 1)
+    }
+
     func testLateDecodedPhotosStartAnimationOnlyAfterEachImageMounts() async throws {
         let root = try temporaryRoot()
         let directory = root.appendingPathComponent(ProjectorMediaService.mediaFolderName)
@@ -944,8 +956,8 @@ final class ProjectorTests: XCTestCase {
         try writePhoto(directory.appendingPathComponent("b.png"))
         let service = ProjectorMediaService()
         defer { service.teardown() }
-        let firstAnimation = ProjectorPhotoAnimation()
-        let secondAnimation = ProjectorPhotoAnimation()
+        let firstAnimation = ProjectorPhotoAnimation(reduceMotion: { false })
+        let secondAnimation = ProjectorPhotoAnimation(reduceMotion: { false })
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

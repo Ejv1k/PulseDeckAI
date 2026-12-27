@@ -23,7 +23,6 @@ public enum TransitionMacroStyle: String, CaseIterable, Hashable, Identifiable, 
 
 @MainActor
 public final class AppState: ObservableObject {
-    @Published public var appVersion: String = PulseDeckCoreConfig.version
     @Published public var libraryRootURL: URL {
         didSet {
             if oldValue.standardizedFileURL != libraryRootURL.standardizedFileURL {
@@ -85,10 +84,18 @@ public final class AppState: ObservableObject {
     @Published public var scanSummary: LibraryScanSummary?
     @Published public var selectedCrate: LibraryCrateInfo?
     @Published public var isScanning: Bool = false
-    @Published public var statusMessage: String = "Phase 0 Operational Shell Initialized"
+    @Published public var statusMessage: String = "Ready"
     @Published public private(set) var meteringErrorMessage: String?
     @Published public private(set) var coordinatorErrorMessage: String?
-    @Published public private(set) var loadedCache: PulseDeckLibraryCache?
+    @Published public private(set) var loadedCache: PulseDeckLibraryCache? {
+        didSet {
+            loadedCacheRevision &+= 1
+            loadedCacheStamp = nil // Only the row-click reload knows which file version it holds.
+        }
+    }
+    /// Lets views reuse work derived from the cache until it changes.
+    private(set) var loadedCacheRevision = 0
+    private var loadedCacheStamp: CacheFileStamp?
     @Published public var selectedTrackPath: String?
 
     @Published private var deckLoadMessages: [DeckIdentifier: String] = [:]
@@ -181,7 +188,8 @@ public final class AppState: ObservableObject {
 
     // Master-only Talkover State
     @Published public private(set) var isTalkoverActive: Bool = false
-    @Published public private(set) var talkoverProgress: Double = 0.0
+    /// Not published: the ramp steps every 20 ms and no view shows it.
+    public private(set) var talkoverProgress: Double = 0.0
 
     // Master-only Soundboard State (F1–F8)
     @Published public private(set) var soundboardPads: [SoundboardPadSnapshot] = []
@@ -190,7 +198,12 @@ public final class AppState: ObservableObject {
     // Library Audition & Compatibility State
     @Published public private(set) var previewTrackPath: String?
     @Published public private(set) var isPreviewPlaying: Bool = false
-    @Published public private(set) var previewPositionSeconds: Double = 0.0
+    /// Moves 20 times a second, so only the views showing it observe it, not everything on AppState.
+    let previewClock = PreviewClock()
+    public private(set) var previewPositionSeconds: Double {
+        get { previewClock.seconds }
+        set { if previewClock.seconds != newValue { previewClock.seconds = newValue } }
+    }
     @Published public private(set) var previewDurationSeconds: Double = 0.0
     @Published public private(set) var previewErrorMessage: String?
     @Published public private(set) var previewHasUsableBeatGrid: Bool = false
@@ -240,10 +253,10 @@ public final class AppState: ObservableObject {
     private func readinessMessage(autoPilot: Bool) -> String? {
         guard let coordinator = audioCoordinator else { return "Audio is not available" }
         guard coordinator.masterAudioEngine.isRunning else { return "Speakers are stopped" }
-        guard deckAnalysisValidationTasks.isEmpty else { return "Validating cached analysis; playback remains available." }
+        guard deckAnalysisValidationTasks.isEmpty else { return "Checking the saved analysis. You can play meanwhile." }
         guard let trackA = trackEntry(for: .deckA), let trackB = trackEntry(for: .deckB) else {
             return deckATrack != nil && deckBTrack != nil
-                ? "Analyze both loaded tracks locally for waveform and beat tools."
+                ? "Analyze both loaded tracks first"
                 : "Load a track on both decks"
         }
         guard let pathA = coordinator.deckAGraph.loadedTrackURL,
@@ -441,7 +454,7 @@ public final class AppState: ObservableObject {
         coordinator.talkoverController.onStateChanged = { [weak self] state in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.isTalkoverActive = state.isActive
+                self.assign(\.isTalkoverActive, state.isActive)
                 self.talkoverProgress = state.progress
             }
         }
@@ -574,7 +587,11 @@ public final class AppState: ObservableObject {
         // Reload latest cache from disk to ensure freshest state if disk was updated
         return Task { [weak self] in
             let cacheURL = rootURL.appendingPathComponent(PulseDeckCoreConfig.cacheFileName)
-            let freshCache = await self?.cacheLoader(cacheURL)
+            // Decoding a big library on every row click is wasted work while the file has not changed.
+            let stamp = await CacheFileStamp.read(cacheURL)
+            let isCurrent = stamp != nil && stamp == self?.loadedCacheStamp
+                && self?.loadedCache != nil && self?.loadedCacheRootURL == standardizedRoot
+            let freshCache = isCurrent ? nil : await self?.cacheLoader(cacheURL)
             guard let self, self.selectionGeneration == generation,
                   self.libraryRootURL.standardizedFileURL == standardizedRoot,
                   self.selectedTrackPath == relativePath else { return }
@@ -584,6 +601,7 @@ public final class AppState: ObservableObject {
             if let freshCache {
                 self.loadedCache = self.waveformEditorModel.applyingLocalEdits(to: freshCache, libraryRootURL: rootURL)
                 self.loadedCacheRootURL = standardizedRoot
+                self.loadedCacheStamp = stamp
             }
             let currentCache = self.loadedCacheRootURL == standardizedRoot ? self.loadedCache : nil
             if let track = self.waveformEditorModel.entryForSelection(relativePath: relativePath, cache: currentCache, libraryRootURL: rootURL) {
@@ -984,7 +1002,7 @@ public final class AppState: ObservableObject {
         let request = UUID()
         let root = libraryRootURL.standardizedFileURL
         deckAnalysisValidationIDs[deck] = request
-        deckLoadMessages[deck] = "Validating cached analysis… Playback is ready."
+        deckLoadMessages[deck] = "Checking the saved analysis… You can play meanwhile."
         let beforeValidation = beforeCachedFingerprintValidationForTesting
         deckAnalysisValidationTasks[deck] = Task { [weak self] in
             defer {
@@ -1493,14 +1511,6 @@ public final class AppState: ObservableObject {
         }
     }
 
-    /// Stops playback on a specific soundboard pad.
-    public func stopSoundboardPad(index: Int) {
-        if let coordinator = audioCoordinator {
-            coordinator.soundboardController.stopPad(index: index)
-            self.soundboardPads = coordinator.soundboardController.padSnapshots
-        }
-    }
-
     /// Stops all currently playing soundboard pads.
     public func stopAllSoundboardPads() {
         if let coordinator = audioCoordinator {
@@ -1673,11 +1683,16 @@ public final class AppState: ObservableObject {
         applyTransitionSnapshot(await service.currentSnapshot())
     }
 
+    /// Polled state is mostly unchanged; publishing it anyway redraws the whole window ten times a second.
+    private func assign<Value: Equatable>(_ path: ReferenceWritableKeyPath<AppState, Value>, _ value: Value) {
+        if self[keyPath: path] != value { self[keyPath: path] = value }
+    }
+
     private func applyTransitionSnapshot(_ snapshot: TransitionExecutionSnapshot) {
         // The service keeps reporting `.completed` until the next transition; act once per generation.
         let completedJustNow = snapshot.state == .completed && snapshot.generation != queueHandledGeneration
         if completedJustNow { queueHandledGeneration = snapshot.generation }
-        activeTransitionState = snapshot.state
+        assign(\.activeTransitionState, snapshot.state)
         switch snapshot.state {
         case .armed, .inProgress:
             if let outgoing = snapshot.outgoingDeck { transitionOutgoingDeck = outgoing }
@@ -1692,19 +1707,18 @@ public final class AppState: ObservableObject {
         case .cancelled, .idle:
             transitionOutgoingDeck = nil
         }
-        transitionProgress = min(max(snapshot.progress.isFinite ? snapshot.progress : 0.0, 0.0), 1.0)
-        isAutoPilotArmed = snapshot.isAutoPilotArmed
+        assign(\.transitionProgress, min(max(snapshot.progress.isFinite ? snapshot.progress : 0.0, 0.0), 1.0))
+        assign(\.isAutoPilotArmed, snapshot.isAutoPilotArmed)
         if let notice = snapshot.autoPilotNotice, !snapshot.isAutoPilotArmed {
-            transitionErrorMessage = notice
+            assign(\.transitionErrorMessage, notice)
         }
         if let coordinator = audioCoordinator {
-            isDeckAPlaying = coordinator.deckAGraph.isMasterPlaying
-            isDeckBPlaying = coordinator.deckBGraph.isMasterPlaying
+            assign(\.isDeckAPlaying, coordinator.deckAGraph.isMasterPlaying)
+            assign(\.isDeckBPlaying, coordinator.deckBGraph.isMasterPlaying)
             // Transition automation moves the EQ; the knobs must show where it left them.
-            let eqA = coordinator.deckAGraph.eqParameters, eqB = coordinator.deckBGraph.eqParameters
-            if eqA != deckAEQ { deckAEQ = eqA }
-            if eqB != deckBEQ { deckBEQ = eqB }
-            crossfaderPosition = coordinator.crossfaderPosition
+            assign(\.deckAEQ, coordinator.deckAGraph.eqParameters)
+            assign(\.deckBEQ, coordinator.deckBGraph.eqParameters)
+            assign(\.crossfaderPosition, coordinator.crossfaderPosition)
         }
     }
 

@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import XCTest
+import os
 #if canImport(SwiftUI) && canImport(AppKit)
 import SwiftUI
 import AppKit
@@ -1164,6 +1165,25 @@ final class WaveformCuePersistenceTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(editor.playheadPosition, 50.0, "Playhead position preserved across background disk reload")
         XCTAssertEqual(editor.selectedCue, .vocalEntry, "Selected cue preserved across background disk reload")
         XCTAssertEqual(editor.currentTrack?.bpm, 155.0, "Fresh metadata from disk applied to current track")
+    }
+
+    @MainActor
+    func testRowClicksDecodeTheCacheOnlyWhenTheFileChanged() async throws {
+        let (root, a, b, _) = try makeLibrary()
+        let loads = OSAllocatedUnfairLock(initialState: 0)
+        let app = AppState(libraryRootURL: root, waveformEditorModel: WaveformEditorModel(libraryRootURL: root), cacheLoader: { url in
+            loads.withLock { $0 += 1 }
+            return CachePersistence.load(from: url)
+        })
+        await select(app, a.relativePath)
+        await select(app, b.relativePath)
+        XCTAssertEqual(loads.withLock { $0 }, 1)
+        XCTAssertEqual(app.waveformEditorModel.currentTrack, b)
+
+        let cacheURL = root.appendingPathComponent(PulseDeckCoreConfig.cacheFileName)
+        try CachePersistence.saveAtomic(cache: try XCTUnwrap(CachePersistence.load(from: cacheURL)), to: cacheURL)
+        await select(app, a.relativePath)
+        XCTAssertEqual(loads.withLock { $0 }, 2, "A rewritten file is read again")
     }
 
     @MainActor

@@ -32,6 +32,10 @@ The app remembers only a folder explicitly accepted in Open Library. Ordinary la
 
 For an explicit launch override, pass `--library-root "/absolute/path/to/PulseDeck_Library"` to the executable. A local `file:///...` URL is also accepted. Overrides take precedence over the remembered folder and do not replace that preference. Without either, the legacy fallback is `current working directory/PulseDeck_Library`. Older launcher artifacts set only the CWD for their older binary; a launcher for this version must pass `--library-root` when its library argument is intended to override the remembered choice. Explicit roots injected by tests remain independent of normal app preferences.
 
+### Set list
+
+Every song you start on a deck, or mix in, is noted with its time. **File → Export Set List…** saves the list as a text file. **File → New Set…** clears it. The list survives a restart and is kept separately for each library folder.
+
 ### 2.1 Hardware Baseline
 * **Computer:** Apple MacBook Pro (14" or 16", Apple Silicon M1 Pro with 16GB Unified Memory or better).
 * **Operating System:** macOS Sonoma 14.0 or newer (macOS 15 Sequoia supported).

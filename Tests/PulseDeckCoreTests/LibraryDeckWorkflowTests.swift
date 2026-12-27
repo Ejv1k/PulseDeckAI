@@ -155,6 +155,34 @@ final class LibraryDeckWorkflowTests: XCTestCase {
         XCTAssertEqual(f.app.playedTonight, [f.path])
     }
 
+    func testSetListKeepsOrderAndCountsPauseAndResumeOnce() throws {
+        let f = try Fixture(duration: 3); defer { f.cleanup() }
+        XCTAssertTrue(f.app.playLog.isEmpty)
+        f.app.setMasterSafetyLockEnabled(false)
+        XCTAssertTrue(f.app.loadTrack(relativePath: f.path, deck: .deckA))
+        for _ in 0..<3 { f.app.toggleDeckPlay(deck: .deckA) } // play, pause, resume
+        XCTAssertEqual(f.app.playLog.map(\.path), [f.path])
+        XCTAssertTrue(f.app.loadTrack(relativePath: f.path, deck: .deckB))
+        f.app.toggleDeckPlay(deck: .deckB)
+        XCTAssertEqual(f.app.playLog.map(\.path), [f.path, f.path], "The same song played again is a second line")
+        f.app.startNewSet()
+        XCTAssertTrue(f.app.playLog.isEmpty)
+    }
+
+    func testSetListTextAndOldSavedSets() throws {
+        let start = Date(timeIntervalSince1970: 1_798_000_000)
+        let log = [PlayedTrack(path: "01_Pop/ABBA - Gimme! (Official Video).mp3", startedAt: start),
+                   PlayedTrack(path: "01_Pop/Daft Punk - One More Time.mp3", startedAt: start.addingTimeInterval(240))]
+        let text = SetList.text(log, locale: Locale(identifier: "en_GB"), timeZone: try XCTUnwrap(TimeZone(identifier: "UTC")))
+        XCTAssertEqual(text, "Set list, 23 December 2026\n\n1.  04:26  ABBA - Gimme!\n2.  04:30  Daft Punk - One More Time\n")
+        XCTAssertEqual(SetList.text([]), "")
+        let old = try JSONDecoder().decode(SavedSet.self, from: Data(#"{"upNext":["a"],"played":["b"]}"#.utf8))
+        XCTAssertEqual(old.played, ["b"])
+        XCTAssertNil(old.log)
+        let saved = SavedSet(upNext: [], played: [], log: log)
+        XCTAssertEqual(try JSONDecoder().decode(SavedSet.self, from: JSONEncoder().encode(saved)).log, log)
+    }
+
     func testPlayingDeckResumesAfterTheSystemRestartsItsEngine() throws {
         let f = try Fixture(duration: 3); defer { f.cleanup() }
         f.audio.masterAudioEngine.limiterNode.bypass = true // Sample-accurate silence checks: the master limiter's lookahead tail is out of scope here.

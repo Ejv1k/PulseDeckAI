@@ -125,6 +125,116 @@ final class MasterSafetyLockIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testPositionBarEndStillLeavesMusicToPlay() throws {
+        let f = try Fixture(); defer { f.cleanup() }
+        f.app.setMasterSafetyLockEnabled(false)
+        let end = DeckPositionBar.lastPosition(duration: 30)
+        XCTAssertTrue(f.app.seekDeck(deck: .deckA, to: end))
+        XCTAssertEqual(try XCTUnwrap(f.app.deckPlayheadSeconds(.deckA)), end, accuracy: 0.05)
+        XCTAssertTrue(f.audio.deckAGraph.isMasterPlaying)
+        XCTAssertGreaterThan(try f.peak(f.audio.masterAudioEngine.rawEngine), 0.1)
+        XCTAssertGreaterThan(DeckPositionBar.lastPosition(duration: 0), 0, "A slider needs a non-empty range")
+        XCTAssertEqual(DeckPositionBar.clock(125.9), "2:05")
+    }
+
+    /// Real mouse events on the real slider: click, a jump from elsewhere, Stop while paused, and the lock on air.
+    @MainActor
+    func testPositionBarJumpsOncePerClickAndFollowsStop() async throws {
+        struct Host: View {
+            @ObservedObject var app: AppState
+            var body: some View {
+                DeckPositionBar(appState: app, deck: .deckA, title: "DECK A", duration: 30,
+                                playhead: app.deckPlayheadSeconds(.deckA) ?? 0,
+                                isLocked: app.isMasterDeckProtected(.deckA), color: .blue)
+            }
+        }
+        func slider(in view: NSView) -> NSSlider? {
+            (view as? NSSlider) ?? view.subviews.lazy.compactMap { slider(in: $0) }.first
+        }
+        let f = try Fixture(); defer { f.cleanup() }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 40),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: Host(app: f.app))
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.contentView = nil; window.close() }
+        func settle() async throws { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(150)) }
+        func click(at fraction: Double) async throws {
+            let bar = try XCTUnwrap(slider(in: host))
+            let point = bar.convert(NSPoint(x: bar.bounds.width * fraction, y: bar.bounds.midY), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+            try await settle()
+        }
+        try await settle()
+        let onAir = f.audio.deckAGraph.scheduleGeneration
+        try XCTAssertFalse(XCTUnwrap(slider(in: host)).isEnabled, "On air under Safety Lock")
+
+        f.app.setMasterSafetyLockEnabled(false)
+        XCTAssertTrue(f.app.pauseDeck(deck: .deckA))
+        try await settle()
+        XCTAssertEqual(f.audio.deckAGraph.scheduleGeneration, onAir)
+
+        // The slider reports 0...1 of its range.
+        try await click(at: 0.5)
+        XCTAssertEqual(try XCTUnwrap(f.app.deckPlayheadSeconds(.deckA)), 15, accuracy: 2)
+        try XCTAssertEqual(XCTUnwrap(slider(in: host)).doubleValue, 0.5, accuracy: 0.07)
+
+        let beforeClick = f.audio.deckAGraph.scheduleGeneration
+        try await click(at: 0.8)
+        XCTAssertEqual(try XCTUnwrap(f.app.deckPlayheadSeconds(.deckA)), 24, accuracy: 2)
+        let once = f.audio.deckAGraph.scheduleGeneration - beforeClick
+
+        let beforeSeek = f.audio.deckAGraph.scheduleGeneration
+        XCTAssertTrue(f.app.seekDeck(deck: .deckA, to: 10))
+        XCTAssertEqual(once, f.audio.deckAGraph.scheduleGeneration - beforeSeek, "One click is one jump")
+        try await settle()
+        try XCTAssertEqual(XCTUnwrap(slider(in: host)).doubleValue, 10 / 29.5, accuracy: 0.02)
+
+        XCTAssertTrue(f.app.stopDeck(deck: .deckA))
+        try await settle()
+        try XCTAssertEqual(XCTUnwrap(slider(in: host)).doubleValue, 0, accuracy: 0.01, "Stop while paused moves the bar too")
+
+        try await click(at: 0.3)
+        try await click(at: 0.8)
+        XCTAssertTrue(f.app.stopDeck(deck: .deckA))
+        try await settle()
+        try XCTAssertEqual(XCTUnwrap(slider(in: host)).doubleValue, 0, accuracy: 0.01, "Also right after two clicks")
+    }
+
+    @MainActor
+    func testDeckClockRedrawsOnlyWhenTheHalfSecondChanges() async throws {
+        final class Probe { var playhead = 0.0; var drawn: [Double] = [] }
+        let probe = Probe()
+        func reader(isPlaying: Bool) -> some View {
+            DeckPlayheadReader(isPlaying: isPlaying, playhead: { probe.playhead }) { playhead in
+                let _ = probe.drawn.append(playhead)
+                Text("\(playhead)")
+            }
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 40),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: AnyView(reader(isPlaying: true)))
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.contentView = nil; window.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        let start = probe.drawn.count
+        probe.playhead = 0.4
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(probe.drawn.count, start, "Nothing visible changed")
+        probe.playhead = 12.5
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while probe.drawn.last != 12.5, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(probe.drawn.last, 12.5)
+    }
+
+    @MainActor
     func testBothCrossfadeMembersAreProtectedDespiteTalkoverAndFocus() throws {
         let f = try Fixture(); defer { f.cleanup() }
         f.app.toggleDeckPlay(deck: .deckB) // Its closed Master fader permits preparation.

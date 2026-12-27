@@ -73,8 +73,7 @@ public struct DeckStudioView: View {
     }
 
     /// Large clock: "-2:31" left once the track has started (playing or paused), the length before that.
-    private func deckClock(deck: DeckIdentifier, track: TrackCacheEntry, isPlaying: Bool) -> some View {
-        let playhead = appState.deckPlayheadSeconds(deck) ?? 0
+    private func deckClock(track: TrackCacheEntry, playhead: Double, isPlaying: Bool) -> some View {
         let started = isPlaying || playhead > 0.5
         let seconds = Int(max(0, started ? track.duration - playhead : track.duration).rounded(.up))
         let clock = String(format: "%d:%02d", seconds / 60, seconds % 60)
@@ -87,9 +86,8 @@ public struct DeckStudioView: View {
     }
 
     @ViewBuilder
-    private func mixCountdown(deck: DeckIdentifier, track: TrackCacheEntry) -> some View {
-        if let playhead = appState.deckPlayheadSeconds(deck),
-           let bars = MixCountdown.barsRemaining(playhead: playhead, mixOut: track.cueMarkers.mixOutCue, bpm: track.bpm * 4 / track.beatsPerBar) {
+    private func mixCountdown(track: TrackCacheEntry, playhead: Double) -> some View {
+        if let bars = MixCountdown.barsRemaining(playhead: playhead, mixOut: track.cueMarkers.mixOutCue, bpm: track.bpm * 4 / track.beatsPerBar) {
             Text(bars <= 1 ? "Mix now" : "Mix in \(bars) bars")
                 .font(.system(size: 10, weight: .semibold))
                 .lineLimit(1)
@@ -182,17 +180,18 @@ public struct DeckStudioView: View {
                             autoGainBadge(deck: deck)
                         }
 
-                        // Readable from a step away: time left while playing, length when stopped.
-                        if isPlaying {
-                            // 4 Hz is plenty for seconds and a bar count; the playhead is read on demand, not published.
-                            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    deckClock(deck: deck, track: track, isPlaying: true)
-                                    mixCountdown(deck: deck, track: track)
-                                }
+                        DeckPlayheadReader(isPlaying: isPlaying, playhead: { appState.deckPlayheadSeconds(deck) ?? 0 }) { playhead in
+                            // Readable from a step away: time left while playing, length when stopped.
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                deckClock(track: track, playhead: playhead, isPlaying: isPlaying)
+                                if isPlaying { mixCountdown(track: track, playhead: playhead) }
                             }
-                        } else {
-                            deckClock(deck: deck, track: track, isPlaying: false)
+
+                            DeckPositionBar(appState: appState, deck: deck, title: title, duration: track.duration,
+                                            playhead: playhead,
+                                            isLocked: appState.isTransitionBusy || appState.isMasterDeckProtected(deck),
+                                            color: color)
+                                .id(track.relativePath) // A new track drops a half-finished drag.
                         }
                     } else {
                         Text("No Track Loaded")

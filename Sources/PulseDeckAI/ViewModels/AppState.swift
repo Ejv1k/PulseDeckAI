@@ -271,7 +271,7 @@ public final class AppState: ObservableObject {
     @Published private var shownMixReadiness: [String?] = []
 
     func refreshMixReadiness() {
-        assign(\.shownMixReadiness, [transitionReadinessMessage, autoPilotReadinessMessage])
+        assign(\.shownMixReadiness, [transitionReadinessMessage, autoPilotReadinessMessage, suggestedTransitionStyle?.displayName])
     }
 
     private func readinessMessage(autoPilot: Bool, style: TransitionMacroStyle? = nil) -> String? {

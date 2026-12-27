@@ -396,6 +396,10 @@ public actor TransitionExecutionService {
         activePlan = nil
 
         executeCommands(recoveryCommands)
+        // Recovery commands reset to flat; give the DJ back the exact EQ the mix started with, boosts included.
+        if let (deck, eq) = outgoingEQCeiling, deck == plan?.outgoingDeck {
+            deckGraph(for: deck).eqParameters = eq
+        }
         if let plan, let saved = initialIncomingTimePitch {
             deckGraph(for: plan.incomingDeck).timePitchParameters = saved
         }

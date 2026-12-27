@@ -32,6 +32,9 @@ public final class AudioMeterSnapshotDistributor: ObservableObject {
     private let readSnapshot: (AudioEngineRole) -> AudioMeterSnapshot?
     private var pollingTask: Task<Void, Never>?
     private var consumers = 0
+    private var emptyPolls: [AudioEngineRole: Int] = [:]
+    /// The tap delivers about every 100 ms and the UI polls at 30 Hz, so most polls are empty while music plays.
+    static let emptyPollsBeforeClearing = 6
 
     // The reader is injectable for deterministic destructive-queue regression tests.
     init(readSnapshot: @escaping (AudioEngineRole) -> AudioMeterSnapshot?) {
@@ -71,9 +74,18 @@ public final class AudioMeterSnapshotDistributor: ObservableObject {
     }
 
     private func poll() {
-        let latestMaster = readSnapshot(.master)
-        let latestCue = readSnapshot(.cue)
+        let latestMaster = latest(.master, current: master)
+        let latestCue = latest(.cue, current: cue)
         if master != latestMaster { master = latestMaster }
         if cue != latestCue { cue = latestCue }
+    }
+
+    private func latest(_ role: AudioEngineRole, current: AudioMeterSnapshot?) -> AudioMeterSnapshot? {
+        if let fresh = readSnapshot(role) {
+            emptyPolls[role] = 0
+            return fresh
+        }
+        emptyPolls[role, default: 0] += 1
+        return emptyPolls[role, default: 0] < Self.emptyPollsBeforeClearing ? current : nil
     }
 }

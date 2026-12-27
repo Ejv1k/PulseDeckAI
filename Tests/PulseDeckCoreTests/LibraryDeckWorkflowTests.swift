@@ -189,6 +189,46 @@ final class LibraryDeckWorkflowTests: XCTestCase {
         XCTAssertGreaterThan(try f.peak(), 0.1)
     }
 
+    func testEndedTrackReplaysWithThePlayheadBackAtTheStart() throws {
+        let f = try Fixture(duration: 1); defer { f.cleanup() }
+        XCTAssertTrue(f.app.loadTrack(relativePath: f.path, deck: .deckA))
+        f.app.updateCrossfader(position: 0)
+        let graph = f.audio.deckAGraph
+        graph.play()
+        for _ in 0..<100 where graph.isMasterAudible { _ = try f.peak(); usleep(2000) }
+        XCTAssertFalse(graph.isMasterAudible, "The track ran out")
+        graph.pause()
+        graph.play()
+        XCTAssertGreaterThan(try f.peak(), 0.1)
+        XCTAssertLessThan(graph.currentMasterPlayheadSeconds(), 0.5, "The clock must restart with the audio")
+    }
+
+    func testLoadingATrackResetsTheTempoTheLastMixLeft() throws {
+        let f = try Fixture(duration: 1); defer { f.cleanup() }
+        f.audio.deckAGraph.timePitchParameters = TimePitchParameters(rate: 1.04, pitchCents: 0, keyLockEnabled: true)
+        XCTAssertTrue(f.app.loadTrack(relativePath: f.path, deck: .deckA))
+        XCTAssertEqual(f.audio.deckAGraph.timePitchParameters.rate, 1)
+    }
+
+    func testRestartRecoveryIsNotATrackChangeAndHeadphonesRejoinTheMaster() throws {
+        let f = try Fixture(duration: 4); defer { f.cleanup() }
+        XCTAssertTrue(f.app.loadTrack(relativePath: f.path, deck: .deckA))
+        f.app.updateCrossfader(position: 0)
+        let graph = f.audio.deckAGraph
+        graph.isCueActive = true
+        graph.play()
+        for _ in 0..<12 { _ = try f.peak() }
+        let playhead = graph.currentMasterPlayheadSeconds()
+        XCTAssertGreaterThan(playhead, 0.9)
+        let generation = graph.scheduleGeneration
+        graph.resumeAfterEngineRestart(role: .cue)
+        XCTAssertEqual(graph.cueScheduleStartSecondsForTesting, playhead, accuracy: 0.05)
+        graph.resumeAfterEngineRestart(role: .master)
+        XCTAssertEqual(graph.scheduleGeneration, generation, "Transitions compare this to detect a track change")
+        graph.seek(to: 1)
+        XCTAssertNotEqual(graph.scheduleGeneration, generation)
+    }
+
     func testPausedDeckPlaysAfterTheSystemRestartedItsEngine() throws {
         let f = try Fixture(duration: 3); defer { f.cleanup() }
         XCTAssertTrue(f.app.loadTrack(relativePath: f.path, deck: .deckA))

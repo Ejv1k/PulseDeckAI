@@ -953,6 +953,7 @@ public final class AppState: ObservableObject {
         guard performManualDeckMutation(deck: deck, action: .replace, mutation: { graph in
             graph.loadTrack(masterFile: masterFile, cueFile: cueFile, url: file)
             graph.volume = 1
+            graph.timePitchParameters = TimePitchParameters() // The last mix may have left the deck sped up.
         }) else {
             reportDeckLoadFailure(masterSafetyLockMessage ?? statusMessage, deck: deck)
             return false

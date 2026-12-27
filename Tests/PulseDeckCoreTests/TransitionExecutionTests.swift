@@ -464,6 +464,25 @@ final class TransitionExecutionTests: XCTestCase {
         XCTAssertEqual(coordinator.deckBGraph.timePitchParameters, original)
     }
 
+    func testCancellationGivesTheOutgoingDeckItsOwnEQBack() async throws {
+        let coordinator = AudioEngineCoordinator(hal: MockAudioHardware())
+        let service = coordinator.transitionExecutionService
+        let url = try createTestWavFile(durationSeconds: 30.0)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try coordinator.deckAGraph.loadTrack(url: url)
+        try coordinator.deckBGraph.loadTrack(url: url)
+        let djEQ = EQ3BandParameters(lowGainDB: 4, midGainDB: -3, highGainDB: 2)
+        coordinator.deckAGraph.eqParameters = djEQ
+        coordinator.deckAGraph.play()
+        _ = try await service.startTransition(request: TransitionRequest(
+            outgoingTrack: makeDescriptor(deck: .deckA, duration: 30, bpm: 120, mixOutCue: 5),
+            incomingTrack: makeDescriptor(deck: .deckB, duration: 30, bpm: 120, mixOutCue: 25),
+            style: .filterEchoWash(durationSeconds: 8), triggerPositionSeconds: 5))
+        _ = try await service.advance(to: 9)
+        _ = await service.cancelTransition()
+        XCTAssertEqual(coordinator.deckAGraph.eqParameters, djEQ, "Boosts included, not reset to flat")
+    }
+
     func testCancellationRestoresOutgoingUnityVolumeAndClearsFX() async throws {
         let coordinator = AudioEngineCoordinator(hal: MockAudioHardware())
         let service = coordinator.transitionExecutionService

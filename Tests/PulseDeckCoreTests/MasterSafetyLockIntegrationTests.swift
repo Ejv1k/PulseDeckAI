@@ -144,7 +144,7 @@ final class MasterSafetyLockIntegrationTests: XCTestCase {
             @ObservedObject var app: AppState
             var body: some View {
                 DeckPositionBar(appState: app, deck: .deckA, title: "DECK A", duration: 30,
-                                pausedPlayhead: app.deckPlayheadSeconds(.deckA) ?? 0, isPlaying: app.isDeckAPlaying,
+                                playhead: app.deckPlayheadSeconds(.deckA) ?? 0,
                                 isLocked: app.isMasterDeckProtected(.deckA), color: .blue)
             }
         }
@@ -204,6 +204,34 @@ final class MasterSafetyLockIntegrationTests: XCTestCase {
         XCTAssertTrue(f.app.stopDeck(deck: .deckA))
         try await settle()
         try XCTAssertEqual(XCTUnwrap(slider(in: host)).doubleValue, 0, accuracy: 0.01, "Also right after two clicks")
+    }
+
+    @MainActor
+    func testDeckClockRedrawsOnlyWhenTheHalfSecondChanges() async throws {
+        final class Probe { var playhead = 0.0; var drawn: [Double] = [] }
+        let probe = Probe()
+        func reader(isPlaying: Bool) -> some View {
+            DeckPlayheadReader(isPlaying: isPlaying, playhead: { probe.playhead }) { playhead in
+                let _ = probe.drawn.append(playhead)
+                Text("\(playhead)")
+            }
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 40),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: AnyView(reader(isPlaying: true)))
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.contentView = nil; window.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        let start = probe.drawn.count
+        probe.playhead = 0.4
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(probe.drawn.count, start, "Nothing visible changed")
+        probe.playhead = 12.5
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while probe.drawn.last != 12.5, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(probe.drawn.last, 12.5)
     }
 
     @MainActor

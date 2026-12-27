@@ -625,7 +625,13 @@ public actor TransitionExecutionService {
             if isCutStartSet, pos < trackDuration(for: plan.outgoingDeck) - 0.001 {
                 duePosition = max(pos - Self.faderDelay * Double(liveOutRate), sm.lastPositionSeconds ?? -.infinity)
             }
-            var dueCommands = try sm.advance(to: duePosition)
+            // Later tempo steps of the plan must keep following a pitch the DJ has moved since the start.
+            let followed = initialOutgoingRate / planOutgoingRate
+            var dueCommands = try sm.advance(to: duePosition).map { command -> TransitionCommand in
+                guard case .beatSyncedBassSwap = plan.style, case .setRate(let deck, let rate, let keyLock) = command,
+                      deck == plan.incomingDeck else { return command }
+                return .setRate(deck: deck, rate: rate * followed, keyLock: keyLock)
+            }
             if isCutStartSet { dueCommands.removeAll { $0.deck == plan.incomingDeck } }
             self.stateMachine = sm
             if let last = lastTickedPosition { holdIncomingTempo(plan: plan, elapsed: (pos - last) / Double(liveOutRate)) }

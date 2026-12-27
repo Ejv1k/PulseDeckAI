@@ -42,6 +42,12 @@ public struct DeckStudioView: View {
             }
 
             transitionControls()
+                .task(id: appState.isDeckAPlaying || appState.isDeckBPlaying) {
+                    while appState.isDeckAPlaying || appState.isDeckBPlaying {
+                        do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                        appState.refreshMixReadiness()
+                    }
+                }
 
             if let message = appState.masterSafetyLockMessage {
                 Text(message)
@@ -445,7 +451,8 @@ public struct DeckStudioView: View {
                 } label: {
                     Label(appState.isAutoPilotArmed ? "Cancel Auto Mix" : "Mix at Cue", systemImage: "autopilot")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundColor(appState.isAutoPilotArmed ? DJTheme.cue : DJTheme.textPrimary)
+                        .foregroundColor(appState.isAutoPilotArmed ? DJTheme.cue
+                            : appState.autoPilotReadinessMessage == nil && !appState.isTransitionBusy ? DJTheme.textPrimary : DJTheme.textMuted)
                         .padding(.horizontal, 8)
                         .frame(minHeight: DJTheme.minTouchTarget)
                         .background(appState.isAutoPilotArmed ? DJTheme.cue.opacity(0.18) : DJTheme.cardHeader)
@@ -494,6 +501,13 @@ public struct DeckStudioView: View {
                     .lineLimit(1)
                     .layoutPriority(1)
                     .help(appState.transitionReadinessText)
+
+                if let style = appState.suggestedTransitionStyle {
+                    Button("Use \(style.displayName)") { appState.transitionMacroStyle = style }
+                        .controlSize(.small)
+                        .fixedSize()
+                        .help("\(style.displayName) works with these two tracks")
+                }
 
                 if appState.isTransitionRunning {
                     ProgressView(value: appState.transitionProgress)

@@ -259,7 +259,23 @@ public final class AppState: ObservableObject {
         readinessMessage(autoPilot: true)
     }
 
-    private func readinessMessage(autoPilot: Bool) -> String? {
+    /// The style that would mix the loaded tracks when the chosen one can't, e.g. because their tempos are too far apart.
+    var suggestedTransitionStyle: TransitionMacroStyle? {
+        guard !isTransitionBusy, !transitionIsReady, autoPilotReadinessMessage != nil else { return nil }
+        let others = [TransitionMacroStyle.filterEchoWash, .hardCutOnDrop].filter { $0 != transitionMacroStyle }
+        return others.first { readinessMessage(autoPilot: false, style: $0) == nil }
+            ?? others.first { readinessMessage(autoPilot: true, style: $0) == nil }
+    }
+
+    /// Only here to redraw the mix controls: whether a mix fits changes as the track plays, without any other state changing.
+    @Published private var shownMixReadiness: [String?] = []
+
+    func refreshMixReadiness() {
+        assign(\.shownMixReadiness, [transitionReadinessMessage, autoPilotReadinessMessage, suggestedTransitionStyle?.displayName])
+    }
+
+    private func readinessMessage(autoPilot: Bool, style: TransitionMacroStyle? = nil) -> String? {
+        let style = style ?? transitionMacroStyle
         guard let coordinator = audioCoordinator else { return "Audio is not available" }
         guard coordinator.masterAudioEngine.isRunning else { return "Speakers are stopped" }
         guard deckAnalysisValidationTasks.isEmpty else { return "Checking the saved analysis. You can play meanwhile." }
@@ -285,18 +301,18 @@ public final class AppState: ObservableObject {
         let planner = TransitionPlanner()
         let outgoingDescriptor = TrackTransitionDescriptor(deck: aPlaying ? .deckA : .deckB, cacheEntry: aPlaying ? trackA : trackB)
         let incomingDescriptor = TrackTransitionDescriptor(deck: aPlaying ? .deckB : .deckA, cacheEntry: aPlaying ? trackB : trackA)
-        switch transitionMacroStyle {
+        switch style {
         case .beatSyncedBassSwap where !planner.isUsableBeatGrid(descriptor: outgoingDescriptor):
-            return "Bass Swap needs a measured beat grid on the outgoing deck"
+            return "Bass Swap needs a clear beat in the playing track"
         case .beatSyncedBassSwap where !planner.isUsableBeatGrid(descriptor: incomingDescriptor):
-            return "Bass Swap needs a measured beat grid on the incoming deck"
+            return "Bass Swap needs a clear beat in the next track"
         case .hardCutOnDrop where !planner.isUsableBeatGrid(descriptor: outgoingDescriptor):
-            return "Hard Cut needs a measured beat grid on the outgoing deck"
+            return "Hard Cut needs a clear beat in the playing track"
         default:
             break
         }
         do {
-            let request = try buildTransitionRequest(coordinator: coordinator, autoPilot: autoPilot)
+            let request = try buildTransitionRequest(coordinator: coordinator, autoPilot: autoPilot, style: style)
             _ = try planner.plan(request)
             return nil
         } catch {
@@ -1649,12 +1665,13 @@ public final class AppState: ObservableObject {
         guard readiness == nil else {
             throw TransitionExecutionServiceError.invalidRequest(readiness ?? "Transition is not ready")
         }
-        return try buildTransitionRequest(coordinator: coordinator, autoPilot: autoPilot)
+        return try buildTransitionRequest(coordinator: coordinator, autoPilot: autoPilot, style: transitionMacroStyle)
     }
 
     private func buildTransitionRequest(
         coordinator: AudioEngineCoordinator,
-        autoPilot: Bool
+        autoPilot: Bool,
+        style macroStyle: TransitionMacroStyle
     ) throws -> TransitionRequest {
         let outgoingDeck: DeckIdentifier = coordinator.deckAGraph.isMasterPlaying ? .deckA : .deckB
         let incomingDeck: DeckIdentifier = outgoingDeck == .deckA ? .deckB : .deckA
@@ -1667,7 +1684,7 @@ public final class AppState: ObservableObject {
         let outgoingDescriptor = TrackTransitionDescriptor(deck: outgoingDeck, cacheEntry: outgoingEntry)
         let incomingDescriptor = TrackTransitionDescriptor(deck: incomingDeck, cacheEntry: incomingEntry)
         let style: TransitionStyle
-        switch transitionMacroStyle {
+        switch macroStyle {
         case .beatSyncedBassSwap:
             style = .beatSyncedBassSwap(bars: transitionPhraseBars, allowFallbackToFilter: false)
         case .filterEchoWash:
